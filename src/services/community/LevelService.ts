@@ -101,11 +101,10 @@ export class LevelService {
     const highest=rewards.find(r=>r.level<=level);
     for(const reward of rewards) {
       if(reward===highest && !member.roles.cache.has(reward.role_id)) await member.roles.add(reward.role_id);
-      if(reward!==highest && member.roles.cache.has(reward.role_id)) await member.roles.remove(reward.role_id);
+      if(reward!==highest && reward.role_id!==settings.reward_role && member.roles.cache.has(reward.role_id)) await member.roles.remove(reward.role_id);
     }
     const eligible=level>=settings.reward_level;
     if(eligible && !member.roles.cache.has(settings.reward_role)) await member.roles.add(settings.reward_role,'Level reward earned.');
-    if(!eligible && member.roles.cache.has(settings.reward_role)) await member.roles.remove(settings.reward_role,'Level reward threshold no longer met.');
     await levelRewardService.sync(guild,userId,level);
   }
   async handleMessage(message:Message) {

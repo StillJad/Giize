@@ -39,5 +39,12 @@ try {
  let rolePermissions;
  const guild={id:'guild',roles:{cache:{has:()=>true,find:()=>({id:'milestone'})},fetch:async()=>({managed:false,editable:true,permissions:new PermissionsBitField(),setPermissions:async value=>rolePermissions=value})}};
  await levelService.prepareReward(guild);assert(new PermissionsBitField(rolePermissions).has(PermissionFlagsBits.EmbedLinks));
+ const {levelRewardService}=await import('../dist/services/community/LevelRewardService.js');levelRewardService.sync=async()=>{};
+ const imageRole='1515691359862915162';const held=new Set([imageRole]);const removed=[];const added=[];
+ const rewardGuild={id:'retention',members:{fetch:async()=>({roles:{cache:held,add:async id=>{held.add(id);added.push(id)},remove:async id=>{held.delete(id);removed.push(id)}}})}};
+ levelService.get=()=>({xp:xpForLevel(2)});await levelService.syncReward(rewardGuild,'member');assert(held.has(imageRole));
+ levelService.get=()=>({xp:xpForLevel(0)});await levelService.syncReward(rewardGuild,'member');assert(held.has(imageRole));assert(!removed.includes(imageRole));
+ held.delete(imageRole);levelService.get=()=>({xp:xpForLevel(25)});await levelService.syncReward(rewardGuild,'member');assert(added.includes(imageRole));
+ console.log('Image Perms retained below level 25 and after demotion; still granted at level 25.');
  console.log('XP cooldown, repeats, level-25 role, Embed Links, case history, and Open Ticket command isolation checks passed.');
 } finally {sqlite.close();rmSync(directory,{recursive:true,force:true});}
