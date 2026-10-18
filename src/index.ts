@@ -5,6 +5,7 @@ import { config } from "./config/config.js";
 import { sqlite } from "./database/database.js";
 import "./handlers/AuditLogHandler.js";
 import "./handlers/AutoModHandler.js";
+import "./handlers/DecoderHandler.js";
 import { loadCommands } from "./handlers/CommandHandler.js";
 import "./handlers/ButtonHandler.js";
 import "./handlers/ModalHandler.js";

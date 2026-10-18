@@ -7,3 +7,5 @@
 - jsonc-parser: https://github.com/microsoft/node-jsonc-parser, MIT.
 
 Glurps event applications, moderation additions, leveling rules, and integration glue are custom. Dependency packages retain their own license files. This distribution includes the GPL license and the complete modified Open Ticket source.
+
+- an-array-of-english-words v2.0.0: https://github.com/words/an-array-of-english-words, MIT. English dictionary used to filter possible Vigenère decodes. Dictionary matches are heuristic and do not prove that text is meaningful.
