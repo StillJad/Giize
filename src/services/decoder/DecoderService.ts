@@ -11,7 +11,7 @@ sqlite.exec('CREATE TABLE IF NOT EXISTS private_decoder_settings (guild_id TEXT 
 export function normalizeKey(key: string) { if (!/^[a-z]+$/i.test(key) || key.length > 128)
     throw new Error('Use a key containing 1–128 English letters only.'); return key.toLowerCase(); }
 export function decodeVigenere(text: string, key: string) { const normalized = normalizeKey(key); let n = 0; return text.replace(/[a-z]/gi, c => { const base = c === c.toUpperCase() ? 65 : 97; return String.fromCharCode((c.charCodeAt(0) - base - (normalized.charCodeAt(n++ % normalized.length) - 97) + 26) % 26 + base); }); }
-export function englishScore(text: string) { const tokens = text.toLowerCase().match(/[a-z]+(?:'[a-z]+)?/g) ?? []; const letters = tokens.reduce((n, w) => n + w.length, 0); if (tokens.length < 3 || letters < 12)
+export function englishScore(text: string) { const tokens = text.toLowerCase().match(/[a-z]+(?:'[a-z]+)?/g) ?? []; const letters = tokens.reduce((n, w) => n + w.length, 0); if (tokens.length === 1) return common.has(tokens[0]) && letters >= 4 ? 0.95 : 0; if (tokens.length < 2 || letters < 7)
     return 0; let known = 0, meaningful = 0, frequent = 0; for (const w of tokens) {
     if (words.has(w) || common.has(w)) {
         known += w.length;
@@ -20,9 +20,9 @@ export function englishScore(text: string) { const tokens = text.toLowerCase().m
         if (common.has(w))
             frequent++;
     }
-} const ratio = known / letters; return meaningful >= 2 && (frequent > 0 || meaningful >= 4) ? ratio : 0; }
+} const ratio = known / letters; return meaningful >= 1 && (frequent > 0 || meaningful >= 4) ? ratio : 0; }
 export function readableDecode(text: string, key: string) { const decoded = decodeVigenere(text, key); if (decoded === text)
-    return null; const score = englishScore(decoded); return score >= 0.85 && score >= englishScore(text) + 0.15 ? decoded : null; }
+    return null; const score = englishScore(decoded); return score >= 0.65 && score >= englishScore(text) + 0.15 ? decoded : null; }
 type Setting = {
     key_cipher: string;
     enabled: number;
