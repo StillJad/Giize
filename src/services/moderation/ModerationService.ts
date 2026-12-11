@@ -1,3 +1,4 @@
+import { caseService } from "./CaseService.js";
 import { randomUUID } from "node:crypto";
 import {
   ChannelType,
@@ -65,7 +66,7 @@ export class ModerationService {
     await safeEdit(interaction, `Warned ${user}.`);
   }
 
-  async warnings(interaction: ChatInputCommandInteraction, user: User) {
+  async warnings(interaction: ChatInputCommandInteraction, user: User, page=1) {
     await interaction.deferReply({ flags: 64 });
     const moderator = await this.requireModerator(interaction);
     if (!moderator) return;
@@ -74,10 +75,10 @@ export class ModerationService {
       SELECT id, guild_id, user_id, moderator_id, reason, created_at
       FROM moderation_warnings
       WHERE guild_id = ? AND user_id = ? AND source = 'manual'
-      ORDER BY created_at DESC
-    `).all(interaction.guildId, user.id) as WarningRow[];
+      ORDER BY created_at DESC, id DESC LIMIT 8 OFFSET ?
+    `).all(interaction.guildId, user.id,(page-1)*8) as WarningRow[];
 
-    const fields = rows.slice(0, 20).map(row => ({
+    const fields = rows.map(row => ({
       name: `Warning #${row.id}`,
       value: [
         `Moderator: <@${row.moderator_id}>`,
@@ -405,7 +406,8 @@ export class ModerationService {
   ) {
     if (!interaction.guild) return;
 
-    await auditLogService.send(interaction.guild, action, moderationRenderer.logFields({
+    const caseId = caseService.record(interaction.guild.id,target.id,interaction.user.id,action,reason ?? "No reason provided",duration ?? null);
+    await auditLogService.send(interaction.guild, `Case #${caseId}: ${action}`, moderationRenderer.logFields({
       action,
       target: target.id ? `<@${target.id}> (${target.id})` : "Unknown",
       moderator: `<@${interaction.user.id}> (${interaction.user.id})`,

@@ -11,7 +11,7 @@ import { sqlite } from "../../database/database.js";
 import { logger } from "../../utils/logger.js";
 import { hasStaffRole, isAdministrator } from "../../utils/permissions.js";
 import { auditLogService } from "../audit/AuditLogService.js";
-import { safeEdit, safeReply } from "../tickets/interactionResponses.js";
+import { safeEdit } from "../tickets/interactionResponses.js";
 import { ticketService } from "../tickets/TicketService.js";
 import { purgeRenderer } from "./PurgeRenderer.js";
 
@@ -83,6 +83,7 @@ export class PurgeService {
     const activeFilters = this.describeFilters(filters);
     const requiresExtraConfirmation = filters.amount >= 250;
 
+    this.cleanup();
     this.pendingPurges.set(purgeId, {
       moderatorId: interaction.user.id,
       guildId: interaction.guild.id,
@@ -105,14 +106,16 @@ export class PurgeService {
   async confirm(interaction: ButtonInteraction, purgeId: string, finalConfirm: boolean) {
     await interaction.deferUpdate();
 
+    this.cleanup();
     const pending = this.pendingPurges.get(purgeId);
 
-    if (!pending || pending.moderatorId !== interaction.user.id) {
+    if (!pending || pending.moderatorId !== interaction.user.id || pending.guildId !== interaction.guildId ||
+        pending.channelId !== interaction.channelId || !this.canPurge(interaction.memberPermissions)) {
       await interaction.editReply({ content: "This purge confirmation has expired.", embeds: [], components: [] });
       return;
     }
 
-    if (pending.requiresExtraConfirmation && !pending.extraConfirmed && !finalConfirm) {
+    if (pending.requiresExtraConfirmation && (!pending.extraConfirmed || !finalConfirm)) {
       pending.extraConfirmed = true;
       this.pendingPurges.set(purgeId, pending);
       await interaction.editReply({
@@ -122,6 +125,7 @@ export class PurgeService {
       return;
     }
 
+    this.pendingPurges.delete(purgeId);
     const channel = await interaction.client.channels.fetch(pending.channelId).catch(() => null);
 
     if (!channel?.isTextBased() || !("bulkDelete" in channel)) {
@@ -129,13 +133,14 @@ export class PurgeService {
       return;
     }
 
-    const deleted = pending.messageIds.length > 0
-      ? await channel.bulkDelete(pending.messageIds, true).catch(() => null)
-      : null;
-    const deletedCount = deleted?.size ?? 0;
-    const skippedCount = pending.skippedOld + Math.max(0, pending.messageIds.length - deletedCount);
-
-    this.pendingPurges.delete(purgeId);
+    let deletedCount = 0;
+    for (let offset = 0; offset < pending.messageIds.length; offset += 100) {
+      const ids = pending.messageIds.slice(offset, offset + 100);
+      const deleted = await channel.bulkDelete(ids, true).catch(() => null);
+      if (!deleted) break;
+      deletedCount += deleted.size;
+    }
+    const skippedCount = pending.skippedOld + pending.messageIds.length - deletedCount;
 
     if (interaction.guild) {
       await auditLogService.send(interaction.guild, "Purge Log", [
@@ -148,7 +153,7 @@ export class PurgeService {
     }
 
     await interaction.editReply({
-      content: `Deleted ${deletedCount} messages.\nSkipped ${skippedCount} older than 14 days.`,
+      content: `Deleted ${deletedCount} messages.\nSkipped or unavailable: ${skippedCount}.`,
       embeds: [],
       components: [],
     });
