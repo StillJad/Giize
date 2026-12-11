@@ -18,16 +18,10 @@ assert(eventCommand.options.map(option => option.name).join(",") === "create,edi
 const eventsCommand = await commandJson("commands/events/events.js");
 assert(eventsCommand.options.map(option => option.name).join(",") === "list", "/events must only contain list.");
 
-const moderationCommand = await commandJson("commands/utility/moderation.js");
-const moderationSubcommands = moderationCommand.options.map(option => option.name);
-assert(!moderationSubcommands.includes("ban"), "Old /moderation ban is still registered.");
-assert(!moderationSubcommands.includes("kick"), "Old /moderation kick is still registered.");
-assert(!moderationSubcommands.includes("unban"), "Old /moderation unban is still registered.");
-assert(["warn", "warnings", "clear-warning", "clear-warnings", "timeout", "remove-timeout", "nickname"].every(command => moderationSubcommands.includes(command)), "Allowed /moderation subcommands are missing.");
-
-const adminModCommand = await commandJson("commands/utility/adminmod.js");
-assert(adminModCommand.default_member_permissions === PermissionFlagsBits.Administrator.toString(), "/adminmod is not Administrator-only.");
-assert(adminModCommand.options.map(option => option.name).join(",") === "ban,kick,unban", "/adminmod subcommands are wrong.");
+for (const name of ["timeout","untimeout","warn","warnings","clear-warning","clear-warnings","nickname","kick","ban","unban"]) {
+  const definition = await commandJson(`commands/utility/${name}.js`);
+  assert(definition.name === name, `Missing /${name}`);
+}
 
 const channelCommand = await commandJson("commands/utility/channel.js");
 assert(channelCommand.default_member_permissions === PermissionFlagsBits.Administrator.toString(), "/channel is not Administrator-only.");

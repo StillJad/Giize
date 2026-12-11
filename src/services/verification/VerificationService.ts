@@ -148,6 +148,7 @@ export class VerificationService {
     const nextJavaUuid = platform === "java" ? javaUuid : existing.javaUuid;
     const nextBedrockUsername = platform === "bedrock" ? username : existing.bedrockUsername;
 
+    await this.addPlatformRole(guild, member, platform);
     sqlite
       .prepare("UPDATE verified_players SET guild_id = ? WHERE discord_id = ? AND guild_id IS NULL")
       .run(guild.id, member.id);
@@ -217,7 +218,6 @@ export class VerificationService {
       );
     }
 
-    await this.addPlatformRole(guild, member, platform);
     await this.sendVerificationLog(guild, member, platform, username, javaUuid, stored);
 
     return {
@@ -228,18 +228,16 @@ export class VerificationService {
   }
 
   async unverifyMember(guild: Guild, member: GuildMember) {
+    for (const roleId of [config.verifyRoleId, config.javaVerifiedRoleId, config.bedrockVerifiedRoleId].filter(Boolean)) {
+      const role = await guild.roles.fetch(roleId);
+      if (!role || !member.roles.cache.has(roleId)) continue;
+
+      await member.roles.remove(role, "Unverified via /unverify");
+    }
+
     sqlite
       .prepare("DELETE FROM verified_players WHERE discord_id = ? AND (guild_id = ? OR guild_id IS NULL)")
       .run(member.id, guild.id);
-
-    for (const roleId of [config.verifyRoleId, config.javaVerifiedRoleId, config.bedrockVerifiedRoleId].filter(Boolean)) {
-      const role = await guild.roles.fetch(roleId).catch(() => null);
-      if (!role || !member.roles.cache.has(roleId)) continue;
-
-      await member.roles.remove(role, "Unverified via /unverify").catch(error =>
-        logger.warn(`Failed to remove verification role ${roleId} from ${member.id}.`, error)
-      );
-    }
 
     if (member.manageable) {
       await member.setNickname(null, "Unverified via /unverify").catch(error =>
@@ -255,16 +253,13 @@ export class VerificationService {
     ].filter(Boolean);
 
     for (const roleId of roleIds) {
-      const role = await guild.roles.fetch(roleId).catch(() => null);
+      const role = await guild.roles.fetch(roleId);
 
       if (!role) {
-        logger.warn(`Verification role ${roleId} was not found.`);
-        continue;
+        throw new Error(`Verification role ${roleId} was not found.`);
       }
 
-      await member.roles.add(role, "Verified via /verify").catch(error =>
-        logger.warn(`Failed to add verification role ${roleId} to ${member.id}.`, error)
-      );
+      await member.roles.add(role, "Verified via /verify");
     }
   }
 

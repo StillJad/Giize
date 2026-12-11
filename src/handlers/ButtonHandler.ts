@@ -1,5 +1,4 @@
 import {openTicketBridge} from "../services/tickets/OpenTicketBridge.js";
-import {colorPickerService} from "../services/community/ColorPickerService.js";
 import {ticketArchiveService} from '../services/tickets/TicketArchiveService.js';
 import { Events, ModalBuilder, ActionRowBuilder, TextInputBuilder, TextInputStyle, GuildMember, PermissionFlagsBits, type ButtonInteraction } from "discord.js";
 import { levelService } from "../services/community/LevelService.js";
@@ -17,7 +16,7 @@ import { logger } from "../utils/logger.js";
 
 async function safeUpdate(
   interaction: ButtonInteraction,
-  options: Parameters<ButtonInteraction["update"]>[0]
+  options: NonNullable<Parameters<ButtonInteraction["update"]>[0]>
 ) {
   if (!interaction.replied && !interaction.deferred) {
     await interaction.update(options);
@@ -50,7 +49,6 @@ client.on(Events.InteractionCreate, async (interaction) => {
   try {
     if (!interaction.isButton()) return;
     if(interaction.customId==='event_ticket_claim' || interaction.customId==='event_ticket_unclaim'){await openTicketBridge.claim(interaction);return;}
-    if(interaction.customId.startsWith("color_")){await colorPickerService.button(interaction);return;}
     if(interaction.customId.startsWith("archive_")){await ticketArchiveService.button(interaction);return;}
     if (interaction.customId === "account_verify") {
       await interaction.showModal(new ModalBuilder().setCustomId("account_verify_submit").setTitle("Minecraft Verification").addComponents(

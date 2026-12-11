@@ -66,7 +66,7 @@ export class ModerationService {
     await safeEdit(interaction, `Warned ${user}.`);
   }
 
-  async warnings(interaction: ChatInputCommandInteraction, user: User) {
+  async warnings(interaction: ChatInputCommandInteraction, user: User, page=1) {
     await interaction.deferReply({ flags: 64 });
     const moderator = await this.requireModerator(interaction);
     if (!moderator) return;
@@ -75,10 +75,10 @@ export class ModerationService {
       SELECT id, guild_id, user_id, moderator_id, reason, created_at
       FROM moderation_warnings
       WHERE guild_id = ? AND user_id = ? AND source = 'manual'
-      ORDER BY created_at DESC
-    `).all(interaction.guildId, user.id) as WarningRow[];
+      ORDER BY created_at DESC, id DESC LIMIT 8 OFFSET ?
+    `).all(interaction.guildId, user.id,(page-1)*8) as WarningRow[];
 
-    const fields = rows.slice(0, 20).map(row => ({
+    const fields = rows.map(row => ({
       name: `Warning #${row.id}`,
       value: [
         `Moderator: <@${row.moderator_id}>`,

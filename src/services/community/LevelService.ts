@@ -154,14 +154,14 @@ export class LevelService {
     }
   }
 
-  rank(guildId:string,userId:string) {
+  rank(guildId:string,userId:string,hasImageRole=false) {
     const {xp}=this.get(guildId,userId);const level=levelForXp(xp);
     const floor=xpForLevel(level),ceiling=xpForLevel(level+1);const progress=Math.min(10,Math.floor((xp-floor)/(ceiling-floor)*10));
     const rank=(sqlite.prepare('SELECT COUNT(*) AS count FROM member_xp WHERE guild_id=? AND (xp>? OR (xp=? AND user_id<?))').get(guildId,xp,xp,userId) as {count:number}).count+1;
     const rewardLevel=this.settings(guildId).reward_level;const next=level<1?1:Math.floor(level/5)*5+5;
     return glurpsEmbed().setTitle('Your Rank').setDescription(`<@${userId}>\n${'▰'.repeat(progress)}${'▱'.repeat(10-progress)} **${Math.floor((xp-floor)/(ceiling-floor)*100)}%** to level ${level+1}`).addFields(
       {name:'Level',value:String(level),inline:true},{name:'Server rank',value:xp>0?`#${rank}`:'Unranked',inline:true},{name:'Total XP',value:xp.toLocaleString(),inline:true},
-      {name:'Next level',value:`${(ceiling-xp).toLocaleString()} XP to go`,inline:true},{name:'Image Perms',value:level>=rewardLevel?'✅ Unlocked':`🖼️ Unlocks at level ${rewardLevel}`,inline:true},
+      {name:'Next level',value:`${(ceiling-xp).toLocaleString()} XP to go`,inline:true},{name:'Image Perms',value:hasImageRole || level>=rewardLevel?'✅ Unlocked':`🖼️ Unlocks at level ${rewardLevel}`,inline:true},
       {name:'Next role',value:next<=100?`Level ${next}`:'All milestone roles unlocked',inline:true});
   }
   pages(guildId:string){const count=(sqlite.prepare('SELECT COUNT(*) AS count FROM member_xp WHERE guild_id=? AND xp>0').get(guildId) as {count:number}).count;return Math.max(1,Math.ceil(count/10));}
@@ -195,7 +195,7 @@ export class LevelService {
       const page=Math.max(0,Math.min(Number(value)||0,this.pages(interaction.guildId)-1));
       await interaction.update({embeds:[this.leaderboard(interaction.guildId,page)],components:this.pageControls(interaction.guildId,owner,page),allowedMentions:{parse:[]}});return;
     }
-    if(id==='levels_rank' || id==='levels_rewards' || id==='levels_info') {await interaction.reply({embeds:[id==='levels_rank'?this.rank(interaction.guildId,interaction.user.id):id==='levels_rewards'?this.privateRewards(interaction.guildId):this.xpInfo(interaction.guildId)],flags:64,allowedMentions:{parse:[]}});return;}
+    if(id==='levels_rank' || id==='levels_rewards' || id==='levels_info') {await interaction.reply({embeds:[id==='levels_rank'?this.rank(interaction.guildId,interaction.user.id,Boolean(interaction.guild?.members.cache.get(interaction.user.id)?.roles.cache.has(this.settings(interaction.guildId).reward_role))):id==='levels_rewards'?this.privateRewards(interaction.guildId):this.xpInfo(interaction.guildId)],flags:64,allowedMentions:{parse:[]}});return;}
     const page=id==='levels_browse'?Math.min(1,this.pages(interaction.guildId)-1):0;
     await interaction.reply({embeds:[this.leaderboard(interaction.guildId,page)],components:this.pageControls(interaction.guildId,interaction.user.id,page),flags:64,allowedMentions:{parse:[]}});
   }

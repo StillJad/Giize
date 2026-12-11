@@ -1,7 +1,7 @@
 import { spawn, execFile, type ChildProcess } from 'node:child_process';
 import { promisify } from 'node:util';
 import { ChannelType, PermissionFlagsBits, type ChatInputCommandInteraction } from 'discord.js';
-import { joinVoiceChannel, createAudioPlayer, createAudioResource, entersState, AudioPlayerStatus, VoiceConnectionStatus, NoSubscriberBehavior, StreamType, type AudioPlayer, type AudioResource, type VoiceConnection } from '@discordjs/voice';
+import { getVoiceConnection, joinVoiceChannel, createAudioPlayer, createAudioResource, entersState, AudioPlayerStatus, VoiceConnectionStatus, NoSubscriberBehavior, StreamType, type AudioPlayer, type AudioResource, type VoiceConnection } from '@discordjs/voice';
 import { logger } from '../../utils/logger.js';
 const run=promisify(execFile);
 export function youtubeLink(input:string) {
@@ -45,12 +45,17 @@ export class LobbyMusicService {
   try{await entersState(s.player,AudioPlayerStatus.Playing,25000);s.ready=true;}catch{if(!s.stopped && s.generation===generation){logger.warn('YouTube stream did not start.',diagnostics);this.kill(s);}throw new Error('YouTube could not start this video on the VPS. Try another public link.');}
  }
  async execute(interaction:ChatInputCommandInteraction) {
-  const guild=interaction.guild!;const action=interaction.options.getSubcommand();
+  const guild=interaction.guild!;const link=interaction.options.getString('link');
+  const action=interaction.options.getString('action') ?? (link?'start':'status');
   await interaction.deferReply({flags:64});
+  if(link && action!=='start'){await interaction.editReply('Choose a link or a playback action.');return;}
+  if(action==='volume' && interaction.options.getInteger('percent')===null){await interaction.editReply('Choose a volume percentage.');return;}
+  if(action==='loop' && !interaction.options.getString('mode')){await interaction.editReply('Choose a repeat mode.');return;}
+  if(action==='start' && getVoiceConnection(guild.id) && !this.sessions.has(guild.id)){await interaction.editReply('Stop the active voice session first.');return;}
   if(this.busy.has(guild.id)){await interaction.editReply('A music action is still starting. Try again in a moment.');return;}
   this.busy.add(guild.id);
   try {
-   if(action==='play') {
+   if(action==='start') {
     const member=await guild.members.fetch(interaction.user.id);const channel=member.voice.channel;
     if(!channel)throw new Error('Join a voice or Stage channel first.');
     const me=await guild.members.fetchMe();const permissions=channel.permissionsFor(me);
@@ -65,7 +70,7 @@ export class LobbyMusicService {
     try{await entersState(connection,VoiceConnectionStatus.Ready,20000);if(channel.type===ChannelType.GuildStageVoice){await me.voice.setSuppressed(false).catch(()=>{throw new Error('I joined the Stage but need permission to become a speaker.');});}await this.stream(guild.id,s);}catch(error){this.stop(guild.id);throw error;}
     await interaction.editReply({content:`Playing **${tracks[0].title}** in <#${channel.id}>. ${tracks.length} track(s), looping at 25% volume.`,allowedMentions:{parse:[]}});return;
    }
-   const s=this.sessions.get(guild.id);if(!s)throw new Error('No lobby music is playing. Use /lobbymusic play first.');
+   const s=this.sessions.get(guild.id);if(!s)throw new Error('No lobby music is playing. Use /play with a link first.');
    if(action==='stop'){this.stop(guild.id);await interaction.editReply('Music stopped. Disconnected.');}
    else if(action==='pause'){s.player.pause();await interaction.editReply('Music paused.');}
    else if(action==='resume'){s.player.unpause();await interaction.editReply('Music resumed.');}

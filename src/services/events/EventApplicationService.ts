@@ -170,7 +170,7 @@ export class EventApplicationService {
       ? interaction.member
       : await interaction.guild.members.fetch(interaction.user.id);
     const priority = this.priorityFor(member);
-    const autoAccepted = priority !== "Normal";
+    let autoAccepted = priority !== "Normal" && eventService.hasSpace(event,interaction.user.id);
     const application = this.createApplication({
       event,
       discordId: interaction.user.id,
@@ -179,15 +179,27 @@ export class EventApplicationService {
       answerOne,
       answerTwo,
       priority,
-      status: autoAccepted ? "accepted" : "pending",
-      reviewedBy: autoAccepted ? interaction.client.user.id : null,
+      status: "pending",
+      reviewedBy: null,
     });
 
-    if (autoAccepted) {
-      await eventService.acceptApplicant(interaction.guild, interaction.client, event, interaction.user.id);
+    let ticketMessage;
+    try {
+      ticketMessage=await this.createApplicationTicket(interaction.guild, event, application, false);
+    } catch (error) {
+      sqlite.prepare("DELETE FROM event_applications WHERE id=? AND application_channel_id IS NULL").run(application.id);
+      throw error;
     }
-
-    await this.createApplicationTicket(interaction.guild, event, application, autoAccepted);
+    autoAccepted = autoAccepted && eventService.hasSpace(event,interaction.user.id);
+    if(autoAccepted) {
+      await eventService.acceptApplicant(interaction.guild, interaction.client, event, interaction.user.id);
+      sqlite.prepare("UPDATE event_applications SET status='accepted', reviewed_by=?,reviewed_at=? WHERE id=?")
+        .run(interaction.client.user.id,Date.now(),application.id);
+      application.status="accepted";
+      application.reviewedBy=interaction.client.user.id;
+      await ticketMessage.edit({embeds:[eventApplicationRenderer.renderTicketEmbed(event,application,"automatic")]})
+        .catch(error=>logger.warn("Unable to refresh the application ticket.",error));
+    }
     await this.logApplication(interaction.guild, event, application, "Application submitted", null, false);
 
     if (autoAccepted) {
@@ -239,6 +251,15 @@ export class EventApplicationService {
       return;
     }
 
+    if(status === "accepted" && !eventService.hasSpace(event, application.discordId)) {
+      await safeEdit(interaction,{content:"The event is full."});return;
+    }
+    if (status === "accepted") {
+      await eventService.acceptApplicant(interaction.guild, interaction.client, event, application.discordId);
+    } else {
+      await eventService.removeApplicant(interaction.guild, interaction.client, event, application.discordId);
+    }
+
     const previousStatus = application.status;
     const reviewedAt = Date.now();
     sqlite.prepare(`
@@ -251,12 +272,6 @@ export class EventApplicationService {
     if (!updated) {
       await safeEdit(interaction, { content: "Application could not be updated." });
       return;
-    }
-
-    if (status === "accepted") {
-      await eventService.acceptApplicant(interaction.guild, interaction.client, event, application.discordId);
-    } else {
-      await eventService.removeApplicant(interaction.guild, interaction.client, event, application.discordId);
     }
 
     await interaction.message.edit({
@@ -393,14 +408,16 @@ export class EventApplicationService {
     sqlite.prepare("UPDATE event_applications SET application_channel_id = ? WHERE id = ?")
       .run(channel.id, application.id);
 
-    await channel.send({
+    try {return await channel.send({
       content: `<@&${config.ticketStaffRoleId}>`,
       allowedMentions: {roles:[config.ticketStaffRoleId],parse:[]},
       embeds: [eventApplicationRenderer.renderTicketEmbed(event, application, autoAccepted ? "automatic" : "manual")],
       components: eventApplicationRenderer.renderReviewComponents(application.id, false),
-    });
-
-
+    });} catch(error) {
+      await channel.delete("Application message could not be posted");
+      sqlite.prepare("UPDATE event_applications SET application_channel_id=NULL WHERE id=?").run(application.id);
+      throw error;
+    }
   }
 
   private async logApplication(guild: Guild, event: EventRecord, application: EventApplicationRecord, action: string, reviewerId: string | null, automatic: boolean) {

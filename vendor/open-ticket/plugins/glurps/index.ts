@@ -34,7 +34,13 @@ opendiscord.events.get('afterSlashCommandsRegistered').listen(async manager=>{
   const allowed=new Set(manager.getAll().map(command=>command.name));
   const registered=await opendiscord.client.client.application!.commands.fetch();
   for(const command of registered.values()) if(command.type===ApplicationCommandType.ChatInput && !allowed.has(command.name)) await command.delete();
-  if(process.env.GUILD_ID) for(const name of ['debug','colorpicker','verify','forceverify','unverify','verification']) {
+  if (process.env.GUILD_ID) {
+    const guildCommands = await opendiscord.client.client.application!.commands.fetch({guildId: process.env.GUILD_ID});
+    for (const command of guildCommands.values()) {
+      if (['debug', 'colorpicker'].includes(command.name)) await command.delete();
+    }
+  }
+  if(process.env.GUILD_ID) for(const name of ['verify','forceverify','unverify','verification']) {
     const command=registered.find(command=>command.name===name);
     if(command) await opendiscord.client.client.application!.commands.create({name:command.name,description:command.description,options:command.options as any,defaultMemberPermissions:name==='verify'?null:PermissionFlagsBits.Administrator,contexts:[InteractionContextType.Guild]},process.env.GUILD_ID);
   }

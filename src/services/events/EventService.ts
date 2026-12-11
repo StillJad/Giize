@@ -419,7 +419,12 @@ export class EventService {
     return this.getById(eventId);
   }
 
+  hasSpace(event: EventRecord, userId:string) {
+    return !event.maxPlayers || Boolean(sqlite.prepare("SELECT 1 FROM event_participants WHERE event_id=? AND user_id=? AND status='going'").get(event.id,userId)) || this.getCounts(event.id).going < event.maxPlayers;
+  }
+
   async acceptApplicant(guild: Guild, client: Client, event: EventRecord, userId: string) {
+    if (!this.hasSpace(event,userId)) throw new Error("This event is full.");
     sqlite.prepare(`
       INSERT INTO event_participants (event_id, user_id, status)
       VALUES (?, ?, 'going')
@@ -457,7 +462,11 @@ export class EventService {
   async endByNumber(guild: Guild, client: Client, eventNumber: number, endedById: string) {
     const event = this.getByNumber(guild.id, eventNumber);
     if (!event) return false;
-    if (event.status === "ended") return false;
+    if (event.status === "ended") {
+      await this.removeTrackedGoingRoles(guild,event.id);
+      await this.cleanupEndedApplications(guild,event.id);
+      return true;
+    }
 
     await this.removeTrackedGoingRoles(guild, event.id);
     sqlite.prepare("UPDATE events SET status = 'ended' WHERE id = ?").run(event.id);
@@ -473,7 +482,7 @@ export class EventService {
   }
 
   getDueReminders(now: number) {
-    const reminderWindow = 60_000;
+    const reminderWindow = 5 * 60_000;
     const windows = [
       { key: "24h", label: "24 hours", offset: 86_400_000 },
       { key: "1h", label: "1 hour", offset: 3_600_000 },
@@ -597,10 +606,11 @@ export class EventService {
           throw error;
         });
 
-        if (!channel || channel.type !== ChannelType.GuildText) continue;
-        await channel.delete(`Parent event deleted; application ${application.id} cleaned up.`);
+        if (channel?.type === ChannelType.GuildText) await channel.delete(`Parent event deleted; application ${application.id} cleaned up.`);
+        sqlite.prepare("UPDATE event_applications SET application_channel_id=NULL WHERE id=?").run(application.id);
       } catch (error) {
-        logger.warn(`Failed to delete application channel for application ${application.id}. Continuing event cleanup.`, error);
+        logger.warn(`Failed to delete application channel for application ${application.id}. Retry event cleanup.`, error);
+        throw error;
       }
     }
   }
@@ -637,6 +647,8 @@ export class EventService {
 
       const member = await guild.members.fetch({ user: userId, force: true });
       if (member.roles.cache.has(role.id)) {
+        if (sqlite.prepare("SELECT 1 FROM event_role_assignments WHERE user_id=? AND role_id=?").get(userId, role.id))
+          sqlite.prepare("INSERT OR IGNORE INTO event_role_assignments(event_id,user_id,role_id) VALUES(?,?,?)").run(event.id,userId,role.id);
         logger.info(`Event Going role already existed on member; assignment row not created. ${JSON.stringify(diagnostics)}`);
         return;
       }
@@ -663,16 +675,14 @@ export class EventService {
     `).all(eventId) as EventRoleAssignmentRow[];
 
     for (const assignment of assignments) {
-      try {
-        const member = await guild.members.fetch(assignment.user_id).catch(() => null);
-        if (!member?.roles.cache.has(assignment.role_id)) continue;
-        await member.roles.remove(assignment.role_id, `Event ${eventId} ended or was deleted.`);
-      } catch (error) {
-        logger.warn(`Failed to remove tracked event role for event ${eventId} user ${assignment.user_id}. Continuing cleanup.`, error);
+      const shared = sqlite.prepare("SELECT 1 FROM event_role_assignments WHERE event_id!=? AND user_id=? AND role_id=?").get(eventId,assignment.user_id,assignment.role_id);
+      if (!shared) {
+        const member = await guild.members.fetch(assignment.user_id).catch(error=>{if(error.code===10007)return null;throw error;});
+        if(member?.roles.cache.has(assignment.role_id)) await member.roles.remove(assignment.role_id,"Event ended");
       }
+      sqlite.prepare("DELETE FROM event_role_assignments WHERE event_id=? AND user_id=? AND role_id=?").run(eventId,assignment.user_id,assignment.role_id);
     }
 
-    sqlite.prepare("DELETE FROM event_role_assignments WHERE event_id = ?").run(eventId);
   }
 
   private isUnknownChannelError(error: unknown) {

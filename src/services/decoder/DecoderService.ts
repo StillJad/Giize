@@ -48,7 +48,8 @@ export class DecoderService {
             key = this.key(message.guildId);
         }
         catch {
-            logger.warn('Private decoder key could not be opened; reset it with /debug ping.');
+            this.setEnabled(message.guildId,false);
+            logger.warn('Private decoder paused because its stored key could not be opened.');
             return;
         }
         if (!key)
