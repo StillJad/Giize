@@ -76,12 +76,14 @@ export async function respondToMention(message: Message) {
         generationConfig: { maxOutputTokens: 200 },
       });
     }
+    const groqModel = process.env.GROQ_CHAT_MODEL ?? "openai/gpt-oss-20b";
     for (const [index, groq] of groqKeys.entries()) {
       if (response) break;
       response = await generate("https://api.groq.com/openai/v1/chat/completions", "groq", { Authorization: `Bearer ${groq}` }, {
-        model: process.env.GROQ_CHAT_MODEL ?? "llama-3.1-8b-instant",
+        model: groqModel,
+        ...(groqModel.startsWith("openai/gpt-oss-") ? { reasoning_effort: "low" } : {}),
         messages: [{ role: "system", content: instructions }, { role: "user", content: input }],
-        max_completion_tokens: 120,
+        max_completion_tokens: 512,
       }, `groq-${index}`);
     }
     await message.reply({
