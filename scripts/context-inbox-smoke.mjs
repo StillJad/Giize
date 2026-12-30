@@ -1,0 +1,80 @@
+import assert from "node:assert/strict";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { ChannelType, Collection } from "discord.js";
+
+const dir = mkdtempSync(join(tmpdir(), "event-context-"));
+process.env.DATABASE_PATH = join(dir, "test.db");
+process.env.GUILD_ID = "test";
+process.env.SERVER_IP = "private.example.com";
+process.env.SERVER_PORT = "23456";
+process.env.GROQ_API_KEY = "test-only";
+const { sqlite } = await import("../dist/database/database.js");
+try {
+  const { redactConnectionDetails } = await import("../dist/services/community/ServerContext.js");
+  const { forwardMemberDm, memberStartedDm, handleInboxInteraction } = await import("../dist/services/community/StaffInbox.js");
+  const { respondToMention } = await import("../dist/services/community/MentionChat.js");
+  assert.equal(redactConnectionDetails("PRIVATE.example.com:23456 192.0.2.1:23456"), "[private]:[private] [private]:[private]");
+
+  const notices = [];
+  const inbox = [];
+  const member = {
+    id: "501", displayName: "Tester", user: { username: "tester" },
+    roles: { cache: new Collection([["staff", { id: "staff", name: "Staff" }]]) },
+  };
+  const dm = { type: ChannelType.DM, recipientId: "501" };
+  const staff = { type: ChannelType.GuildText, permissionsFor: () => ({ has: () => false }), send: async payload => inbox.push(payload) };
+  const guild = { id: "test", name: "Test", memberCount: 1, ownerId: "501", roles: { everyone: {} },
+    channels: { fetch: async () => staff, cache: new Collection() },
+    fetchOwner: async () => member, members: { fetch: async () => member },
+  };
+  const client = { user: { id: "101" }, guilds: { fetch: async () => guild } };
+  const direct = { client, channel: dm, channelId: "dm", author: { id: "501", username: "tester", displayAvatarURL: () => "https://example.com/avatar.png" },
+    content: "help please", attachments: new Collection(), reply: async payload => notices.push(payload),
+  };
+  assert(!memberStartedDm("501"));
+  await forwardMemberDm({ ...direct, author: { ...direct.author, bot: true } });
+  assert.equal(inbox.length, 0);
+  await forwardMemberDm(direct);
+  assert(memberStartedDm("501"));
+  await forwardMemberDm(direct);
+  assert.equal(notices.length, 1);
+  assert.equal(inbox.length, 2);
+  assert.equal(inbox[0].components[0].toJSON().components[0].custom_id, "staff-dm:open:501");
+  let denied;
+  await handleInboxInteraction({ isButton: () => true, customId: "staff-dm:open:501", guildId: "other", reply: async result => { denied = result; } });
+  assert.equal(denied.flags, 64);
+
+  const replies = [];
+  let typing = 0;
+  let providerCalls = 0;
+  globalThis.fetch = async (_, options) => {
+    providerCalls++;
+    assert(!options.body.includes("private.example.com"));
+    assert(options.body.includes("Staff"));
+    assert(options.body.includes("tester"));
+    return Response.json({ choices: [{ message: { content: "Here: private.example.com:23456" } }] });
+  };
+  const mention = { client, guild, guildId: "test", channelId: "chat", author: { id: "501" },
+    inGuild: () => true, id: "message", mentions: { parsedUsers: new Collection([["101", {}]]) },
+    channel: { permissionsFor: () => ({ has: () => true }), sendTyping: async () => typing++,
+      messages: { fetch: async () => new Collection([["prior", { author: { username: "tester" }, cleanContent: "private.example.com", reactions: { cache: new Collection() } }]]) },
+    },
+    reply: async payload => replies.push(payload.content),
+  };
+  await respondToMention({ ...mention, content: "<@101> what is the server ip?" });
+  assert.equal(providerCalls, 0);
+  await respondToMention({ ...mention, author: { id: "502" }, content: "<@101> what are my roles?" });
+  assert.equal(typing, 1);
+  assert.equal(replies.at(-1), "Here: [private]:[private]");
+  await respondToMention({ ...mention, author: { id: "502" }, content: "<@101> hi" });
+  await respondToMention({ ...mention, author: { id: "502" }, content: "<@101> hi" });
+  assert.match(replies.at(-1), /try again in \d+s/);
+  assert.equal(replies.length, 3);
+  assert.equal(providerCalls, 1);
+  console.log("DM initiation, forwarding, staff guard, owner and role context, typing, privacy, and cooldown checks passed.");
+} finally {
+  sqlite.close();
+  rmSync(dir, { recursive: true, force: true });
+}

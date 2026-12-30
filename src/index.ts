@@ -1,3 +1,4 @@
+import { quoteReply } from "./services/community/QuoteService.js";
 import { restoreHell } from "./services/music/HellService.js";
 import { cleanVoice, voiceSelect } from "./services/community/PrivateVoice.js";
 import "dotenv/config";
@@ -115,4 +116,8 @@ client.on(Events.InteractionCreate, i => {
 client.on(Events.VoiceStateUpdate,(oldState,newState)=>{
   if(oldState.channelId && oldState.channelId!==newState.channelId)
     void cleanVoice(oldState.guild,oldState.channelId).catch(error=>logger.warn("Private room cleanup failed.",error));
+});
+
+client.on(Events.MessageCreate, message => {
+  void quoteReply(message).catch(error => logger.warn("Quote reply failed.", error));
 });

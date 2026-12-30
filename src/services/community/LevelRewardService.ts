@@ -1,3 +1,4 @@
+import { memberStartedDm } from "../community/StaffInbox.js";
 import { PermissionFlagsBits, type Guild } from 'discord.js';
 import {sqlite} from '../../database/database.js';
 import {logger} from '../../utils/logger.js';
@@ -35,6 +36,7 @@ export class LevelRewardService {
    if(level<milestone || sqlite.prepare('SELECT 1 FROM level_reward_notifications WHERE guild_id=? AND user_id=? AND milestone=?').get(guild.id,userId,milestone))continue;
    const link=`https://discord.com/channels/${guild.id}/${process.env.TICKET_PANEL_CHANNEL_ID??'1517297214152638635'}`;
    const descriptions:Record<number,string>={50:`Your personal role **${personal.name}** is ready and has been given to you!\n\n[Open a support ticket](${link}) whenever you want to change its **name or colour**. You can request changes at any time.`,75:`You unlocked a **custom server emoji**!\n\n[Open a support ticket](${link}) and send the image you want to use. Staff will help add it, subject to approval and available emoji slots.`,100:`You unlocked a **custom server sticker**!\n\n[Open a support ticket](${link}) and send your sticker idea or image. Staff will help add it, subject to approval and available sticker slots.`};
+   if (!memberStartedDm(userId)) continue;
    try {await member.send({embeds:[glurpsEmbed().setTitle(`🎁 Level ${milestone} Reward`).setDescription(descriptions[milestone])],allowedMentions:{parse:[]}});sqlite.prepare('INSERT OR IGNORE INTO level_reward_notifications VALUES (?,?,?,?)').run(guild.id,userId,milestone,Date.now());}
    catch(error){logger.warn(`Level ${milestone} reward DM could not be delivered.`,error);}
   }

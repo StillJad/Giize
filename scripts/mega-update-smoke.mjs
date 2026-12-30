@@ -15,7 +15,7 @@ try {
   const commands = await (
     await import("../dist/handlers/CommandHandler.js")
   ).loadCommands();
-  for (const name of ["vc", "caption", "quote", "report", "verify", "status"])
+  for (const name of ["vc", "caption", "report", "verify"])
     assert.equal(
       commands.get(name).data.toJSON().default_member_permissions,
       null,
@@ -53,23 +53,12 @@ try {
     },
     deferReply: async () => {},
   };
-  await commands
-    .get("quote")
-    .execute({
-      ...base,
-      options: { getString: () => "11111111111111111" },
-      channel: {
-        isTextBased: () => true,
-        messages: {
-          fetch: async () => ({
-            cleanContent: "Testing <text> & a quote",
-            author: { username: "member" },
-            url: "https://discord.com/channels/123/456/11111111111111111",
-          }),
-        },
-      },
-    });
-  assert.equal(result.files[0].attachment.subarray(1, 4).toString(), "PNG");
+  assert(!commands.has("quote"));
+  const {quoteReply} = await import("../dist/services/community/QuoteService.js");
+  await quoteReply({...base,author:{bot:false},content:",quote",type:19,reference:{channelId:"456"},
+    fetchReference:async()=>({cleanContent:"Testing <text> & a quote",author:{username:"member",displayName:"Member",displayAvatarURL:()=> "invalid"}})});
+  assert.equal(result.files[0].attachment.subarray(1,4).toString(),"PNG");
+  assert.equal(result.allowedMentions.repliedUser,false);
   await commands.get("report").execute({
     ...base,
     showModal: async (m) => {

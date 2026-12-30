@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';import {mkdtempSync,rmSync} from 'node:fs';import {tmpdir} from 'node:os';import {join} from 'node:path';import {PermissionsBitField,PermissionFlagsBits} from 'discord.js';
 const dir=mkdtempSync(join(tmpdir(),'event-rewards-'));process.env.DATABASE_PATH=join(dir,'test.db');
 const {sqlite}=await import('../dist/database/database.js');const {LevelRewardService}=await import('../dist/services/community/LevelRewardService.js');try {
+ sqlite.prepare("INSERT INTO member_initiated_dms VALUES (?, ?)").run('user', "test-dm");
  const roles=new Map();let creations=0,dm=0,fail75=true;const assigned=new Set();
  const member={displayName:'Tester',roles:{cache:assigned,add:async id=>assigned.add(id),remove:async id=>assigned.delete(id)},send:async data=>{if(data.embeds[0].data.title.includes('75') && fail75)throw new Error('DM closed');dm++;}};
  roles.set('1525940096048566302',{id:'1525940096048566302',position:43});
