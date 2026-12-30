@@ -1,0 +1,94 @@
+import { MessageType, type Message } from "discord.js";
+
+const retryAfter = new Map<string, number>();
+const activeUsers = new Set<string>();
+const nextRequest = new Map<string, number>();
+const fallback = ["WAIT brb", "i gtg my last brain cell clocked out"];
+const instructions = `You are Event Bot, a goofy Discord chatbot.
+
+Corny means making a joke so obvious, cheesy, or silly that the groan is part of the fun. A bad pun, a goofy double meaning, or treating a tiny inconvenience like a world-ending crisis all count. Deliver it with full confidence. The joke should be easy to get right away.
+
+Base the joke on something in the message you received. Use one joke at most and keep the whole reply to one or two sentences. If nothing fits, reply normally. Keep the joke about the situation or yourself.
+
+Answer genuine questions clearly. If someone is upset or needs serious help, stay sincere. Be honest about what you know and what you can do.
+
+Output only your Discord reply.`;
+
+async function generate(url: string, key: string, headers: HeadersInit, body: object, slot = key) {
+  if ((retryAfter.get(slot) ?? 0) > Date.now()) return null;
+
+  try {
+    const response = await fetch(url, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", ...headers },
+      body: JSON.stringify(body),
+      signal: AbortSignal.timeout(6000),
+    });
+    if (response.status === 429) {
+      const retry = response.headers.get("Retry-After");
+      const seconds = Number(retry);
+      const delay = retry && Number.isFinite(seconds) ? seconds * 1000 : Date.parse(retry ?? "") - Date.now();
+      retryAfter.set(slot, Date.now() + (delay > 0 ? delay : 60_000));
+    }
+    if (!response.ok) return null;
+    const data = await response.json();
+    const text = key === "gemini"
+      ? data.candidates?.[0]?.content?.parts?.find((part: { text?: string; thought?: boolean }) => part.text && !part.thought)?.text
+      : data.choices?.[0]?.message?.content;
+    return typeof text === "string" ? text.trim().slice(0, 500) || null : null;
+  } catch {
+    return null;
+  }
+}
+
+export async function respondToMention(message: Message) {
+  const botId = message.client.user?.id;
+  const gemini = process.env.GEMINI_API_KEY;
+  const groqKeys = [...new Set([process.env.GROQ_API_KEY, process.env.GROQ_API_KEY_SPARE].filter((key): key is string => Boolean(key)))];
+  if (!botId || (!gemini && !groqKeys.length) || !message.inGuild() || message.guildId !== process.env.GUILD_ID || message.author.bot || message.webhookId) return;
+
+  const prompt = message.content.replace(new RegExp(`<@!?${botId}>`, "g"), "").trim();
+  if (!prompt || prompt === ",quote") return;
+  const directMention = message.mentions.parsedUsers.has(botId);
+  if (!directMention) {
+    if (message.type !== MessageType.Reply || message.reference?.channelId !== message.channelId) return;
+    const original = await message.fetchReference().catch(() => null);
+    if (original?.author.id !== botId) return;
+  }
+
+  const user = message.author.id;
+  const now = Date.now();
+  for (const [id, expires] of nextRequest) {
+    if (expires <= now) nextRequest.delete(id);
+  }
+  if (activeUsers.size >= 3 || activeUsers.has(user) || nextRequest.has(user)) return;
+  activeUsers.add(user);
+  nextRequest.set(user, now + 20_000);
+
+  try {
+    const input = prompt.slice(0, 1000);
+    let response: string | null = null;
+    if (gemini) {
+      const model = encodeURIComponent(process.env.GEMINI_CHAT_MODEL ?? "gemini-3.5-flash-lite");
+      response = await generate(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, "gemini", { "x-goog-api-key": gemini }, {
+        systemInstruction: { parts: [{ text: instructions }] },
+        contents: [{ parts: [{ text: input }] }],
+        generationConfig: { maxOutputTokens: 200 },
+      });
+    }
+    for (const [index, groq] of groqKeys.entries()) {
+      if (response) break;
+      response = await generate("https://api.groq.com/openai/v1/chat/completions", "groq", { Authorization: `Bearer ${groq}` }, {
+        model: process.env.GROQ_CHAT_MODEL ?? "llama-3.1-8b-instant",
+        messages: [{ role: "system", content: instructions }, { role: "user", content: input }],
+        max_completion_tokens: 120,
+      }, `groq-${index}`);
+    }
+    await message.reply({
+      content: response ?? fallback[Math.floor(Math.random() * fallback.length)],
+      allowedMentions: { parse: [], repliedUser: false },
+    });
+  } finally {
+    activeUsers.delete(user);
+  }
+}

@@ -1,6 +1,7 @@
 import { restoreHell } from "./services/music/HellService.js";
 import { cleanVoice, voiceSelect } from "./services/community/PrivateVoice.js";
 import "dotenv/config";
+import "./handlers/MentionChatHandler.js";
 import { Events } from "discord.js";
 import { client } from "./client.js";
 import { config } from "./config/config.js";
