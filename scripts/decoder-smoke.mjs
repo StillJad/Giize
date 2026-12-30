@@ -2,7 +2,6 @@ import assert from 'node:assert/strict';import {mkdtempSync,rmSync} from 'node:f
 const dir=mkdtempSync(join(tmpdir(),'event-decode-'));process.env.DATABASE_PATH=join(dir,'test.db');process.env.DISCORD_TOKEN='test-only-secret';process.env.GUILD_ID='guild';
 const {DecoderService,decodeVigenere,readableDecode,decoderOwnerId}=await import('../dist/services/decoder/DecoderService.js');const {sqlite}=await import('../dist/database/database.js');
 try{
- sqlite.prepare("INSERT INTO member_initiated_dms VALUES (?, ?)").run(decoderOwnerId, "test-dm");
  assert.equal(decodeVigenere('Lxfopv ef rnhr!','LEMON'),'Attack at dawn!');assert.equal(readableDecode('Lxfopv ef rnhr!','lemon'),'Attack at dawn!');assert.equal(readableDecode('Hello everyone how are you today?','lemon'),null);assert.equal(readableDecode('xyz','lemon'),null);
  const encode=(text,key)=>{let n=0;return text.replace(/[a-z]/gi,c=>{const base=c===c.toUpperCase()?65:97;return String.fromCharCode((c.charCodeAt(0)-base+key.toLowerCase().charCodeAt(n++%key.length)-97)%26+base);});};
  for(const plain of ['Goku beat Saitama in the death battle episode today','hello world','hello','I love you'])assert.equal(readableDecode(encode(plain,'lemon'),'lemon'),plain);assert.throws(()=>decodeVigenere('abc','123'));

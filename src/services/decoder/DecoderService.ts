@@ -1,4 +1,3 @@
-import { memberStartedDm } from "../community/StaffInbox.js";
 import { createCipheriv, createDecipheriv, createHash, randomBytes } from 'node:crypto';
 import { createRequire } from 'node:module';
 import { EmbedBuilder, type Message } from 'discord.js';
@@ -70,7 +69,7 @@ export class DecoderService {
                 const owner = await message.client.users.fetch(decoderOwnerId);
                 const safe = decoded.replace(/```/g, '``\u200b`');
                 const embed = new EmbedBuilder().setColor(0x5865f2).setTitle('Possible Vigenère Decode').setDescription('```\n' + safe.slice(0, 3600) + '\n```').addFields({ name: 'Source', value: `[Open message](${message.url})` }, { name: 'Author', value: message.author.tag.slice(0, 256) }).setFooter({ text: 'English-language match • may be a false positive' }).setTimestamp();
-                if (memberStartedDm(decoderOwnerId)) await owner.send({ embeds: [embed], allowedMentions: { parse: [] } });
+                await owner.send({ embeds: [embed], allowedMentions: { parse: [] } });
             }
             catch {
                 logger.warn('Private decoder DM could not be delivered.');

@@ -1,4 +1,3 @@
-import { memberStartedDm } from "../community/StaffInbox.js";
 import { caseService } from "./CaseService.js";
 import { randomUUID } from "node:crypto";
 import {
@@ -59,7 +58,7 @@ export class ModerationService {
       VALUES (?, ?, ?, ?, 'manual', ?)
     `).run(interaction.guildId!, user.id, interaction.user.id, reason, Date.now());
 
-    if (memberStartedDm(target.id)) await target.send({ embeds: [moderationRenderer.warningDm(moderator, reason)] }).catch(error =>
+    await target.send({ embeds: [moderationRenderer.warningDm(moderator, reason)] }).catch(error =>
       logger.warn("Failed to DM warning target.", error)
     );
 
@@ -176,7 +175,7 @@ export class ModerationService {
       return;
     }
 
-    if (memberStartedDm(check.target.id)) await check.target.send({ embeds: [moderationRenderer.actionDm("You were kicked", interaction.guild!.name, reason)] })
+    await check.target.send({ embeds: [moderationRenderer.actionDm("You were kicked", interaction.guild!.name, reason)] })
       .catch(error => logger.warn("Failed to DM kick target.", error));
     await check.target.kick(reason);
     await this.log(interaction, "Member Kicked", user, reason);
@@ -191,7 +190,7 @@ export class ModerationService {
       return;
     }
 
-    if (memberStartedDm(user.id)) await user.send({ embeds: [moderationRenderer.actionDm("You were banned", interaction.guild!.name, reason)] })
+    await user.send({ embeds: [moderationRenderer.actionDm("You were banned", interaction.guild!.name, reason)] })
       .catch(error => logger.warn("Failed to DM ban target.", error));
 
     await interaction.guild!.members.ban(user.id, { reason, deleteMessageSeconds });

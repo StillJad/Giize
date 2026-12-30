@@ -1,4 +1,3 @@
-import { memberStartedDm } from "../community/StaffInbox.js";
 import {ActionRowBuilder,ButtonBuilder,ButtonStyle,ChannelType,PermissionFlagsBits,ModalBuilder,TextInputBuilder,TextInputStyle,EmbedBuilder,type Guild,type Client,type ButtonInteraction,type ModalSubmitInteraction} from 'discord.js';
 import {sqlite} from '../../database/database.js';
 import {logger} from '../../utils/logger.js';
@@ -21,7 +20,6 @@ export class TicketArchiveService {
   sqlite.prepare('UPDATE ticket_archives SET creator_id=?,summary=? WHERE ticket_id=?').run(creator,JSON.stringify(embed.toJSON()),id);
   const log=await client.channels.fetch(logChannel).catch(()=>null);
   if(log?.isTextBased() && 'send' in log){const message=await log.send({embeds:[embed],components:this.components(id,true),allowedMentions:{parse:[]}});sqlite.prepare('UPDATE ticket_archives SET log_channel=?,log_message=? WHERE ticket_id=?').run(message.channelId,message.id,id);}
-  if (!memberStartedDm(creator)) return;
   try {const user=await client.users.fetch(creator);const message=await user.send({embeds:[embed],components:this.components(id),allowedMentions:{parse:[]}});sqlite.prepare('UPDATE ticket_archives SET dm_channel=?,dm_message=? WHERE ticket_id=?').run(message.channelId,message.id,id);}catch(error){logger.warn('Could not DM ticket closure summary.',error);}
  }
  async authorized(i:ButtonInteraction|ModalSubmitInteraction,row:any,adminOnly=false){const guild=await i.client.guilds.fetch(row.guild_id);const member=await guild.members.fetch(i.user.id).catch(()=>null);return Boolean(member?.permissions.has(PermissionFlagsBits.Administrator)||(!adminOnly&&i.user.id===row.creator_id));}
@@ -29,7 +27,6 @@ export class TicketArchiveService {
   const [action,id]=i.customId.split(':');const row=this.row(id);if(!row||!await this.authorized(i,row,action==='archive_reason')){await i.reply({content:'This transcript is available to its opener and administrators.',flags:64});return;}
   if(action==='archive_reason'){const reason=JSON.parse(row.summary).fields.find((f:any)=>f.name==='Reason')?.value??'';await i.showModal(new ModalBuilder().setCustomId(`archive_reason_submit:${id}`).setTitle('Edit Closing Reason').addComponents(new ActionRowBuilder<TextInputBuilder>().addComponents(new TextInputBuilder().setCustomId('reason').setLabel('Closing reason').setStyle(TextInputStyle.Paragraph).setMaxLength(1024).setRequired(false).setValue(reason==='No reason provided.'?'':reason))));return;}
   await i.deferReply({flags:64});const channel=await i.client.channels.fetch(row.storage_channel);if(!channel?.isTextBased())throw new Error('Storage channel unavailable.');const stored=await channel.messages.fetch(row.storage_message);const attachment=stored.attachments.first();if(!attachment)throw new Error('Stored transcript unavailable.');
-  if (!memberStartedDm(i.user.id)) {await i.editReply({files:[{attachment:attachment.url,name:'transcript.txt'}]});return;}
   try {await i.user.send({content:'Your ticket transcript.',files:[{attachment:attachment.url,name:'transcript.txt'}]});await i.editReply('Transcript sent to your DMs.');}catch{await i.editReply({content:'Your DMs are closed. Here is the transcript:',files:[{attachment:attachment.url,name:'transcript.txt'}]});}
  }
  async modal(i:ModalSubmitInteraction){const id=i.customId.split(':')[1];const row=this.row(id);if(!row||!await this.authorized(i,row,true)){await i.reply({content:'Administrator permission is required.',flags:64});return;}
