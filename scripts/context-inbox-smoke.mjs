@@ -75,6 +75,7 @@ try {
   assert.equal(providerCalls, 1);
 
   const pingId = "123456789012345678";
+  member.id = pingId;
   globalThis.fetch = async () => Response.json({ choices: [{ message: { content: "Hey " + pingId + "! @everyone" } }] });
   let ping;
   await respondToMention({
@@ -84,6 +85,14 @@ try {
   assert.equal(ping.content, "Hey <@" + pingId + ">! @\u200beveryone");
   assert.deepEqual(ping.allowedMentions.users, [pingId]);
   assert.deepEqual(ping.allowedMentions.parse, []);
+  guild.members.search = async () => new Collection([[pingId, member]]);
+  globalThis.fetch = async (_, options) => {
+    assert.match(options.body, /Jad is your father/);
+    return Response.json({ choices: [{ message: { content: "Hey @tester." } }] });
+  };
+  await respondToMention({...mention, author:{id:"504"}, content:"<@101> ping tester", reply:async payload=>{ ping = payload; }});
+  assert.equal(ping.content, "Hey <@" + pingId + ">.");
+  assert.deepEqual(ping.allowedMentions.users, [pingId]);
   console.log("DM initiation, forwarding, staff guard, owner and role context, typing, privacy, and cooldown checks passed.");
 } finally {
   sqlite.close();
