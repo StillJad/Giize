@@ -7,6 +7,7 @@ import { ChannelType, Collection } from "discord.js";
 const dir = mkdtempSync(join(tmpdir(), "event-context-"));
 process.env.DATABASE_PATH = join(dir, "test.db");
 process.env.GUILD_ID = "test";
+process.env.AUDIT_LOGS_CHANNEL_ID = "audit";
 process.env.SERVER_IP = "private.example.com";
 process.env.SERVER_PORT = "23456";
 process.env.GROQ_API_KEY = "test-only";
@@ -145,6 +146,39 @@ try {
     assert.deepEqual(roleReply.allowedMentions.users, []);
     member.roles.cache.delete(id);
   }
+  const controlReplies = [];
+  const controls = {...mention,author:{id:"control"}, reply:async payload=>controlReplies.push(payload)};
+  member.id = "control";
+  member.permissions.has = () => false;
+  await respondToMention({...controls, content:"<@101> can you ping me on discord"});
+  assert.deepEqual(controlReplies.at(-1).allowedMentions.users, ["control"]);
+  await respondToMention({...controls, content:"<@101> switch to Chinese"});
+  assert.match(controlReplies.at(-1).content,/^好啊/);
+  globalThis.fetch = async (_, options) => {
+    assert.match(options.body, /中文/);
+    return Response.json({ choices: [{ message: { content: "今天怎么样？" } }] });
+  };
+  await respondToMention({...controls, content:"<@101> hey"});
+  assert.equal(controlReplies.at(-1).content,"今天怎么样？");
+  await respondToMention({...controls, content:"<@101> go to sleep dont talk"});
+  await respondToMention({...controls, content:"<@101> hello again"});
+  assert.equal(controlReplies.length,3);
+  await respondToMention({...controls, content:"<@101> resume"});
+  assert.equal(controlReplies.length,4);
+
+  const audit = [];
+  guild.channels.cache.set("audit",{ type:ChannelType.GuildText, permissionsFor:()=>({has:()=>false}), send:async payload=>audit.push(payload.content) });
+  const now = Date.now;
+  let time = now();
+  Date.now = () => time;
+  try {
+    globalThis.fetch = async () => new Response(null,{status:429,headers:{"Retry-After":"120"}});
+    await respondToMention({...mention, author:{id:"limit-one"},content:"<@101> hi bot"});
+    time += 45_000;
+    await respondToMention({...mention, author:{id:"limit-two"},content:"<@101> hi bot"});
+    assert.equal(audit.filter(line=>line.includes("rate-limited until")).length,1);
+    assert.equal(audit.filter(line=>line.includes("canned reply")).length,1);
+  } finally { Date.now = now; }
   console.log("DM initiation, forwarding, staff guard, owner and role context, typing, privacy, and cooldown checks passed.");
 } finally {
   sqlite.close();
