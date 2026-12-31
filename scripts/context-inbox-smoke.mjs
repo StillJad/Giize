@@ -112,6 +112,17 @@ try {
   assert.equal(context.requester.id,"501");
   assert.deepEqual(context.replyChain.map(turn=>turn.speaker),["another member","Event Bot"]);
   assert.equal(context.replyChain[1].repliesTo,"prior");
+  client.application = { commands: { fetch: async () => new Collection([["status", {
+    id: "123456789012345678", name: "myapplication", defaultMemberPermissions: null,
+  }]]) } };
+  await respondToMention({...mention, author:{id:"507"}, content:"<@101> check my application status", reply:async payload=>{ roleReply = payload; }});
+  assert.match(roleReply.content, /<\/myapplication:123456789012345678> privately shows/);
+  await respondToMention({...mention, author:{id:"508"}, content:"<@101> can you book me a seat?", reply:async payload=>{ roleReply = payload; }});
+  assert.match(roleReply.content, /can’t book reservations/);
+  assert(!roleReply.content.includes("/myapplication"));
+  globalThis.fetch = async () => Response.json({ choices: [{ message: { content: "Try /requestseat!" } }] });
+  await respondToMention({...mention, author:{id:"509"}, content:"<@101> can you help me?", reply:async payload=>{ roleReply = payload; }});
+  assert.match(roleReply.content, /can’t verify a command/);
   console.log("DM initiation, forwarding, staff guard, owner and role context, typing, privacy, and cooldown checks passed.");
 } finally {
   sqlite.close();
