@@ -129,6 +129,11 @@ try {
   member.permissions.has = () => true;
   await respondToMention({...mention, author:{id:"510"}, content:"<@101> ping tester", reply:async payload=>{ roleReply = payload; }});
   assert.deepEqual(roleReply.allowedMentions.users, []);
+  for (const id of ["1373667209099870258", "755954422600695928"]) {
+    member.id = id;
+    await respondToMention({...mention, author:{id:"dad-test-" + id}, content:"<@101> ping tester", reply:async payload=>{ roleReply = payload; }});
+    assert.deepEqual(roleReply.allowedMentions.users, [id]);
+  }
   console.log("DM initiation, forwarding, staff guard, owner and role context, typing, privacy, and cooldown checks passed.");
 } finally {
   sqlite.close();

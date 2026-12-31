@@ -1,5 +1,5 @@
 import { config } from "../../config/config.js";
-import { asksForConnectionDetails, redactConnectionDetails, selfRoleAnswer, serverContext } from "./ServerContext.js";
+import { asksForConnectionDetails, isJadAccount, redactConnectionDetails, selfRoleAnswer, serverContext } from "./ServerContext.js";
 import { ChannelType, MessageType, PermissionFlagsBits, type Message } from "discord.js";
 
 const retryAfter = new Map<string, number>();
@@ -189,7 +189,7 @@ export async function respondToMention(message: Message) {
         const match = matches?.find(candidate => candidate.user.username.toLowerCase() === username);
         member = match ? await message.guild.members.fetch({ user: match.id, force: true }).catch(() => null) : null;
       }
-      const protectedMember = member && (
+      const protectedMember = member && !isJadAccount(member.id) && (
         member.id === message.guild.ownerId || member.permissions.has(PermissionFlagsBits.Administrator) ||
         member.roles.cache.has(administratorRoleId()) || member.roles.cache.has(creatorRoleId()) ||
         member.roles.cache.some(role => /^content[\s_-]*creators?$/i.test(role.name.trim()))
