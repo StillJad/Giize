@@ -186,6 +186,10 @@ try {
   globalThis.fetch = async () => { throw new Error("Hanging Tree callback should not use Groq"); };
   await respondToMention({...mention, author:{id:"tree"},content:"<@101> are you, are you coming to the tree?",reply:async payload=>{ treeReply=payload; }});
   assert.match(treeReply.content, /conveyor belt/);
+  await respondToMention({...mention, author:{id:"tree-short"}, content:"<@101> are you are you",reply:async payload=>{ treeReply=payload; }});
+  assert.match(treeReply.content, /conveyor belt/);
+  await respondToMention({...mention, author:{id:"memes-meta"}, content:"<@101> the memes were fed. did you eat them? i gave you major memes from 2025 and 2026",reply:async payload=>{ treeReply=payload; }});
+  assert.match(treeReply.content, /got the meme pack/);
   console.log("DM initiation, forwarding, staff guard, owner and role context, typing, privacy, and cooldown checks passed.");
 } finally {
   sqlite.close();

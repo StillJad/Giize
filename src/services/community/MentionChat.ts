@@ -1,4 +1,4 @@
-import { hangingTree, matchingMemes } from "./MemeReferences.js";
+import { hangingTree, matchingMemes, memeLibraryInfo } from "./MemeReferences.js";
 import { config } from "../../config/config.js";
 import { asksForConnectionDetails, isJadAccount, redactConnectionDetails, selfRoleAnswer, serverContext } from "./ServerContext.js";
 import { ChannelType, MessageType, PermissionFlagsBits, type Message } from "discord.js";
@@ -65,6 +65,7 @@ You are replying to the requester field only. “I” in the current message alw
 To mention a member, use Discord syntax <@USER_ID> with an actual ID from the provided context.
 Skip any discussion of poop or bodily waste and change the subject. Scarecrow is your sworn rival. If asked who you hate most, answer Scarecrow. When Scarecrow comes up in banter, act comically superior and boast about your own greatness. Keep your rivalry theatrical. Give serious questions a straight answer.
 Local references, only when someone brings them up: Verity is a name people compare you to; play along without claiming you know their identity, abilities, or anything private. “Hewwo senpai” and Doki Doki references are occasional anime banter; respond lightly, then return to normal conversation. “Ballright” or “fly high bot” can get a brief playful acknowledgment. Do not start these bits at random or repeat the same gag. If somebody asks for a normal conversation or says a joke fell flat, switch to plain conversation immediately.
+${memeLibraryInfo}
 Use memeReferences only when relevant to the user’s message. If they’re quoting a meme, respond as if you recognize it. Explain it only when asked. Avoid quoting song lyrics or forcing unrelated references.
 Output only your Discord reply.`;
 
@@ -176,6 +177,11 @@ export async function respondToMention(message: Message) {
   activeUsers.add(user);
 
   try {
+    if ((!preference.language || preference.language === "English") &&
+        /\bmemes?\b/i.test(prompt) && /\b(?:fed|gave|loaded|learned|added|library|eat(?: them)?|2025|2026)\b/i.test(prompt)) {
+      await message.reply({ content: "yeah, I got the meme pack. Six-Seven, Jet2, Hanging Tree edits, and 21 others.", allowedMentions: quietMentions });
+      return;
+    }
     if (!preference.plain && (!preference.language || preference.language === "English") && hangingTree.test(prompt)) {
       await message.reply({ content: "yeah, but if the conveyor belt shows up, i’m leaving.", allowedMentions: quietMentions });
       return;

@@ -1,6 +1,6 @@
 type MemeReference = { match: RegExp; context: string };
 
-export const hangingTree = /^(?:are you[,\s]+)?are you coming to the tree[?!.…\s]*$/i;
+export const hangingTree = /^(?:(?:are you[,\s]+)?are you coming to the tree|are you[,\s]+are you)[?!.…\s]*$/i;
 
 // Original summaries based on Know Your Meme's year/month roundups,
 // YouTube's June 2025 trends report, and BU Today's 2026 meme roundup.
@@ -30,6 +30,8 @@ const references: MemeReference[] = [
   { match: /\b(?:the hungah games|caesar flickerman)\b/i, context: "Caesar Flickerman's exaggerated Hunger Games delivery became a dramatic reaction meme." },
   { match: /\b(?:2027 (?:will|is going to) be my year)\b/i, context: "Recurring end-of-year joke where all the previous ‘my year’ predictions are crossed out." },
 ];
+
+export const memeLibraryInfo = "You have a curated library of 24 meme references from 2025 and 2026, including Six-Seven, Jet2, Chicken Jockey, Italian Brainrot, Punch the Monkey, and the Hanging Tree conveyor-belt edit. You have no live meme rankings or stats.";
 
 export function matchingMemes(prompt: string, reference?: string) {
   const relevant = references.filter(entry => entry.match.test(prompt));
