@@ -31,10 +31,8 @@ async function logChat(message: Message<true>, key: string, text: string, expire
   await channel.send({ content: text, allowedMentions: quietMentions }).catch(() => {});
 }
 
-const notified = new Set<string>();
 const quietMentions = { parse: [] as never[], repliedUser: false };
 const activeUsers = new Set<string>();
-const nextRequest = new Map<string, number>();
 const bathroomTopic = /\b(?:poop(?:s|ed|ing|y)?|poo|shit(?:s|ting|ted)?|crap|feces|faeces|excrement|stool|defecat\w*|dung|turd(?:s)?|dookie|bowel movements?)\b|💩/iu;
 const topicRedirect = "pick a different topic. my dignity is already on life support.";
 const rivalQuestion = /\b(?:who(?:m)?\s+(?:do|does|would)\s+(?:you|event bot)\s+(?:hate|dislike|despise)|(?:your|ur)\s+(?:biggest|worst|arch)\s*(?:enemy|rival)|who\s+is\s+your\s+(?:enemy|rival))\b/i;
@@ -168,24 +166,12 @@ export async function respondToMention(message: Message) {
     }
   }
 
-  for (const [id, expires] of nextRequest) {
-    if (expires <= now) { nextRequest.delete(id); notified.delete(id); }
-  }
-  if (activeUsers.has(user) || (nextRequest.has(user) && !languageRequest)) {
-    if (!notified.has(user)) {
-      notified.add(user);
-      const seconds = Math.max(1, Math.ceil(((nextRequest.get(user) ?? now) - now) / 1000));
-      await message.reply({ content: `hold up, my brain’s buffering. try again in ${seconds}s`, allowedMentions: quietMentions });
-      void logChat(message, "user:" + user, `AI chat cooldown for <@${user}> in <#${message.channelId}>. ${seconds}s remaining.`);
-    }
-    return;
-  }
+  if (activeUsers.has(user)) return;
   if (activeUsers.size >= 3) {
     void logChat(message, "busy", "AI chat is at its three-request concurrency limit.");
     return;
   }
   activeUsers.add(user);
-  nextRequest.set(user, now + 20_000);
 
   try {
     if (bathroomTopic.test(prompt) || rivalQuestion.test(prompt)) {

@@ -70,11 +70,9 @@ try {
   await respondToMention({ ...mention, author: { id: "502" }, content: "<@101> what are my roles?" });
   assert.equal(typing, 1);
   assert.equal(replies.at(-1), "Here: [private]:[private]");
-  await respondToMention({ ...mention, author: { id: "502" }, content: "<@101> hi" });
-  await respondToMention({ ...mention, author: { id: "502" }, content: "<@101> hi" });
-  assert.match(replies.at(-1), /try again in \d+s/);
-  assert.equal(replies.length, 3);
-  assert.equal(providerCalls, 1);
+  await respondToMention({ ...mention, author: { id: "502" }, content: "<@101> hi again" });
+  assert.equal(replies.at(-1), "Here: [private]:[private]");
+  assert.equal(providerCalls, 2);
 
   const pingId = "123456789012345678";
   member.id = pingId;
