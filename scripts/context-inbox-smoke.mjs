@@ -93,6 +93,25 @@ try {
   await respondToMention({...mention, author:{id:"504"}, content:"<@101> ping tester", reply:async payload=>{ ping = payload; }});
   assert.equal(ping.content, "Hey <@" + pingId + ">.");
   assert.deepEqual(ping.allowedMentions.users, [pingId]);
+  guild.roles.fetch = async () => new Collection([["finalist", { id: "finalist", name: "Finalist" }]]);
+  const callsBefore = providerCalls;
+  let roleReply;
+  await respondToMention({...mention, author:{id:"505"}, content:"<@101> Am I in finalist", reply:async payload=>{ roleReply = payload; }});
+  assert.match(roleReply.content, /don’t have the \*\*Finalist\*\* Discord role/);
+  assert.match(roleReply.content, /official announcement/);
+  await respondToMention({...mention, author:{id:"506"}, content:"<@101> That's not me 😭", reply:async payload=>{ roleReply = payload; }});
+  assert.equal(roleReply.content,"I mixed up who I was replying to.");
+  assert.equal(providerCalls,callsBefore);
+
+  const prior = {id:"prior",channelId:"chat",author:{id:"someone-else",username:"OtherMember"},cleanContent:"Am I in finalist?",reactions:{cache:new Collection()}};
+  const reference = {id:"prior-bot",channelId:"chat",author:{id:"101",username:"Event Bot"},cleanContent:"A previous answer",reactions:{cache:new Collection()},
+    reference:{channelId:"chat",messageId:"prior"},fetchReference:async()=>prior};
+  const {serverContext} = await import("../dist/services/community/ServerContext.js");
+  member.id = "501";
+  const context = JSON.parse(await serverContext(mention,reference,"what did you mean?"));
+  assert.equal(context.requester.id,"501");
+  assert.deepEqual(context.replyChain.map(turn=>turn.speaker),["another member","Event Bot"]);
+  assert.equal(context.replyChain[1].repliesTo,"prior");
   console.log("DM initiation, forwarding, staff guard, owner and role context, typing, privacy, and cooldown checks passed.");
 } finally {
   sqlite.close();

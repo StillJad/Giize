@@ -34,14 +34,37 @@ export async function serverContext(message: Message<true>, reference: Message |
   const mentioned = [...message.mentions.parsedUsers.keys()].filter(id => id !== message.client.user.id);
   const members = await Promise.all([...new Set([message.author.id, ...mentioned])].slice(0, 5)
     .map(id => guild.members.fetch({ user: id, force: true }).catch(() => null)));
-  const memberDetails = members.flatMap(member => member ? [{
+  const describeMember = (member: NonNullable<(typeof members)[number]>) => ({
     id: member.id, name: member.displayName, username: member.user.username,
-    roles: member.roles.cache.filter(role => role.id !== guild.id).map(role => role.name).slice(0, 20),
+    roles: member.roles.cache.filter(role => role.id !== guild.id).map(role => role.name),
     owner: member.id === guild.ownerId,
     knownAsJad: jadAccounts.has(member.id),
-  }] : []);
+  });
+  const requester = members[0];
+  const memberDetails = members.slice(1).flatMap(member => member ? [describeMember(member)] : []);
 
   const canReadHistory = channel.permissionsFor(message.author)?.has(PermissionFlagsBits.ReadMessageHistory);
+  const replyChain: Message[] = [];
+  if (canReadHistory && reference?.channelId === message.channelId) {
+    let current: Message | null = reference;
+    while (current && replyChain.length < 6) {
+      replyChain.push(current);
+      current = current.reference?.channelId === message.channelId
+        ? await current.fetchReference().catch(() => null)
+        : null;
+    }
+  }
+  const chainIds = new Set(replyChain.map(item => item.id));
+  const describeMessage = (item: Message) => ({
+    authorId: item.author.id,
+    author: item.member?.displayName ?? item.author.username,
+    speaker: item.author.id === message.author.id ? "current requester" :
+      item.author.id === message.client.user.id ? "Event Bot" : "another member",
+    repliesTo: item.reference?.messageId ?? null,
+    messageId: item.id,
+    message: item.cleanContent.slice(0, 400),
+    reactions: item.reactions.cache.map(reaction => ({ emoji: reaction.emoji.name, count: reaction.count })).slice(0, 5),
+  });
   const selected: Message[] = [];
   if (canReadHistory) {
     const searchOlder = /\b(?:earlier|previously|yesterday|last week|what did i miss|search this chat)\b/i.test(prompt);
@@ -53,7 +76,7 @@ export async function serverContext(message: Message<true>, reference: Message |
       before = batch.last()!.id;
     }
     selected.reverse();
-    if (reference?.channelId === message.channelId && !selected.some(item => item.id === reference.id)) selected.push(reference);
+
   }
 
   const reactions = canReadHistory && reference && /\breact(?:ed|ions?)?\b/i.test(prompt)
@@ -87,14 +110,40 @@ export async function serverContext(message: Message<true>, reference: Message |
     serverOwnerId: guild.ownerId,
     jadAccountIds: [...jadAccounts],
     memberCount: guild.memberCount,
-    members: memberDetails,
+    requester: requester ? describeMember(requester) : {
+      id: message.author.id,
+      name: message.member?.displayName ?? message.author.username,
+      username: message.author.username,
+      roles: null,
+    },
+    mentionedMembers: memberDetails,
+    replyChain: replyChain.reverse().map(describeMessage),
     guide,
     referenceReactions: reactions,
     events: readableEvents,
-    history: selected.map(item => ({
-      author: item.member?.displayName ?? item.author.username,
-      message: item.cleanContent.slice(0, 240),
-      reactions: item.reactions.cache.map(reaction => ({ emoji: reaction.emoji.name, count: reaction.count })).slice(0, 5),
-    })),
+    surroundingChannelMessages: selected.filter(item => !chainIds.has(item.id)).map(describeMessage),
   }));
+}
+
+
+export async function selfRoleAnswer(message: Message<true>, prompt: string) {
+  const match = prompt.trim().match(/^(?:am i (?:in|a|an|on)|do i have) (?:the )?["“']?(.+?)["”']?(?: role)?[?!.]*$/i);
+  if (!match) return null;
+  const name = match[1].trim().toLowerCase();
+  const roles = await message.guild.roles.fetch().catch(() => null);
+  const candidates = roles?.filter(role => role.id !== message.guildId &&
+    [role.name.toLowerCase(), role.name.toLowerCase().replace(/^[^\p{L}\p{N}]+/u, "").trim()].includes(name));
+  if (candidates?.size !== 1) {
+    return name === "finalist"
+      ? "I couldn’t verify your finalist status. Check the event’s official announcement."
+      : null;
+  }
+  const role = candidates.first()!;
+  const member = await message.guild.members.fetch({ user: message.author.id, force: true }).catch(() => null);
+  if (!member) return "I couldn't check your Discord roles right now.";
+  const title = role.name.replace(/[*_~`]/g, "");
+  const answer = member.roles.cache.has(role.id)
+    ? `You have the **${title}** Discord role.`
+    : `You don’t have the **${title}** Discord role.`;
+  return name === "finalist" ? answer + " Check the event’s official announcement for your actual placement." : answer;
 }
