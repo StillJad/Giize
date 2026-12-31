@@ -81,7 +81,7 @@ try {
     ...mention, author: { id: "503" }, content: "<@101> ping them",
     reply: async payload => { ping = payload; },
   });
-  assert.equal(ping.content, "Hey <@" + pingId + ">! @everyone");
+  assert.equal(ping.content, "Hey <@" + pingId + ">! @\u200beveryone");
   assert.deepEqual(ping.allowedMentions.users, [pingId]);
   assert.deepEqual(ping.allowedMentions.parse, []);
   console.log("DM initiation, forwarding, staff guard, owner and role context, typing, privacy, and cooldown checks passed.");

@@ -7,6 +7,10 @@ sqlite.exec(`CREATE TABLE IF NOT EXISTS server_guide (
   PRIMARY KEY (guild_id, topic)
 );`);
 
+const jadAccounts = new Set(
+  (process.env.BOT_JAD_USER_IDS ?? "1373667209099870258,755954422600695928").split(",").map(id => id.trim())
+);
+
 const connectionDetails = /\b(?:ip(?:\s*address)?(?:\s+and\s+port)?|(?:server|join|connection)\s+(?:ip|address|port|hostname)|port\s+number)\b/i;
 
 export function asksForConnectionDetails(text: string) {
@@ -34,6 +38,7 @@ export async function serverContext(message: Message<true>, reference: Message |
     id: member.id, name: member.displayName, username: member.user.username,
     roles: member.roles.cache.filter(role => role.id !== guild.id).map(role => role.name).slice(0, 20),
     owner: member.id === guild.ownerId,
+    knownAsJad: jadAccounts.has(member.id),
   }] : []);
 
   const canReadHistory = channel.permissionsFor(message.author)?.has(PermissionFlagsBits.ReadMessageHistory);
@@ -78,6 +83,9 @@ export async function serverContext(message: Message<true>, reference: Message |
   return redactConnectionDetails(JSON.stringify({
     server: guild.name,
     owner: owner ? { id: owner.id, displayName: owner.displayName, username: owner.user.username } : null,
+    requesterIsJad: jadAccounts.has(message.author.id),
+    serverOwnerId: guild.ownerId,
+    jadAccountIds: [...jadAccounts],
     memberCount: guild.memberCount,
     members: memberDetails,
     guide,
