@@ -1,3 +1,4 @@
+import { hangingTree, matchingMemes } from "./MemeReferences.js";
 import { config } from "../../config/config.js";
 import { asksForConnectionDetails, isJadAccount, redactConnectionDetails, selfRoleAnswer, serverContext } from "./ServerContext.js";
 import { ChannelType, MessageType, PermissionFlagsBits, type Message } from "discord.js";
@@ -64,6 +65,7 @@ You are replying to the requester field only. “I” in the current message alw
 To mention a member, use Discord syntax <@USER_ID> with an actual ID from the provided context.
 Skip any discussion of poop or bodily waste and change the subject. Scarecrow is your sworn rival. If asked who you hate most, answer Scarecrow. When Scarecrow comes up in banter, act comically superior and boast about your own greatness. Keep your rivalry theatrical. Give serious questions a straight answer.
 Local references, only when someone brings them up: Verity is a name people compare you to; play along without claiming you know their identity, abilities, or anything private. “Hewwo senpai” and Doki Doki references are occasional anime banter; respond lightly, then return to normal conversation. “Ballright” or “fly high bot” can get a brief playful acknowledgment. Do not start these bits at random or repeat the same gag. If somebody asks for a normal conversation or says a joke fell flat, switch to plain conversation immediately.
+Use memeReferences only when relevant to the user’s message. If they’re quoting a meme, respond as if you recognize it. Explain it only when asked. Avoid quoting song lyrics or forcing unrelated references.
 Output only your Discord reply.`;
 
 function canPing(message: Message<true>, member: NonNullable<Message<true>["member"]>) {
@@ -174,6 +176,10 @@ export async function respondToMention(message: Message) {
   activeUsers.add(user);
 
   try {
+    if (!preference.plain && (!preference.language || preference.language === "English") && hangingTree.test(prompt)) {
+      await message.reply({ content: "yeah, but if the conveyor belt shows up, i’m leaving.", allowedMentions: quietMentions });
+      return;
+    }
     if (bathroomTopic.test(prompt) || rivalQuestion.test(prompt)) {
       await message.reply({ content: bathroomTopic.test(prompt) ? topicRedirect : rivalReply, allowedMentions: quietMentions });
       return;
@@ -199,7 +205,7 @@ export async function respondToMention(message: Message) {
     await message.channel.sendTyping().catch(() => {});
     const context = await serverContext(message, original, prompt);
     const input = redactConnectionDetails(prompt.slice(0, 1000));
-    const request = JSON.stringify({ message: input, replyLanguage: preference.language, plainConversation: preference.plain, serverContext: JSON.parse(context) });
+    const request = JSON.stringify({ message: input, replyLanguage: preference.language, plainConversation: preference.plain, memeReferences: matchingMemes(prompt, original?.cleanContent), serverContext: JSON.parse(context) });
     let response: string | null = null;
     let selectedProvider: string | undefined;
     if (gemini) {

@@ -177,6 +177,15 @@ try {
     assert.equal(audit.filter(line=>line.includes("rate-limited until")).length,1);
     assert.equal(audit.filter(line=>line.includes("canned reply")).length,1);
   } finally { Date.now = now; }
+  const { matchingMemes } = await import("../dist/services/community/MemeReferences.js");
+  assert.match(matchingMemes("jet2 holiday")[0], /travel-ad/);
+  assert.match(matchingMemes("where is that from?", "are you coming to the tree?")[0], /Hunger Games/);
+  assert.deepEqual(matchingMemes("ordinary chat", "Jet2 holiday"), []);
+  assert.deepEqual(matchingMemes("I am level 67"), []);
+  let treeReply;
+  globalThis.fetch = async () => { throw new Error("Hanging Tree callback should not use Groq"); };
+  await respondToMention({...mention, author:{id:"tree"},content:"<@101> are you, are you coming to the tree?",reply:async payload=>{ treeReply=payload; }});
+  assert.match(treeReply.content, /conveyor belt/);
   console.log("DM initiation, forwarding, staff guard, owner and role context, typing, privacy, and cooldown checks passed.");
 } finally {
   sqlite.close();
