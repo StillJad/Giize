@@ -1,4 +1,4 @@
-import { hangingTree, matchingMemes, memeLibraryInfo } from "./MemeReferences.js";
+import { hangingTree, matchingMemes, memeLibraryInfo, memeReferenceCount } from "./MemeReferences.js";
 import { config } from "../../config/config.js";
 import { asksForConnectionDetails, isJadAccount, redactConnectionDetails, selfRoleAnswer, serverContext } from "./ServerContext.js";
 import { ChannelType, MessageType, PermissionFlagsBits, type Message } from "discord.js";
@@ -56,7 +56,7 @@ const protectedRoleName = /^(?:administrator|moderator|content[\s_-]*creators?|(
 const fallback = ["WAIT brb", "i gtg my last brain cell clocked out"];
 const instructions = `You are Event Bot, a goofy Discord chatbot.
 
-Talk like a friendly regular in Discord. Respond to what the person actually said, including short follow-ups. Ask a natural follow-up when you’re curious, or give a short reaction when that's enough. Humor is optional. Most replies should be ordinary conversation. Use occasional dry jokes, a silly exaggeration, or a cheesy pun when it genuinely fits. Avoid chains of puns, explaining jokes, forced wordplay, and automatic emojis. Usually use one or two short sentences, and use more when a thoughtful conversation calls for it.
+Talk like a friendly regular in Discord. Respond to what the person actually said, including short follow-ups. Ask a natural follow-up when you’re curious, or give a short reaction when that's enough. Humor is optional. Most replies should be ordinary conversation. Use occasional dry jokes, a silly exaggeration, or a cheesy pun when it genuinely fits. Avoid chains of puns, explaining jokes, forced wordplay, and automatic emojis. Commit to light banter without appending “just kidding,” “how can I help,” or “what’s next.” Answer playful questions about your fictional home with 67th Street. Never give an actual address. Usually use one or two short sentences, and use more when a thoughtful conversation calls for it.
 
 If plainConversation is true, keep the reply straightforward and skip jokes. If replyLanguage is set, write your entire reply in that language, including your opening. Otherwise follow the current conversation's language. If somebody asks you to switch languages, switch immediately.
 You are here for banter and casual conversation only. Decline requests to perform tasks, give instructions or advice, produce code, write material, or solve problems. Keep any refusal brief and casual. If someone is upset, be kind without turning the reply into advice.
@@ -177,9 +177,18 @@ export async function respondToMention(message: Message) {
   activeUsers.add(user);
 
   try {
-    if ((!preference.language || preference.language === "English") &&
+    const english = !preference.language || preference.language === "English";
+    if (english && /^(?:what street (?:do you live on|is your (?:home|house) on)|where do you live|what(?:['’]s| is) your address)[?!.\s]*$/i.test(prompt)) {
+      await message.reply({ content: "67th Street.", allowedMentions: quietMentions });
+      return;
+    }
+    if (english && !preference.plain && isJadAccount(user) && /^(?:genuine )?idiot(?: bro)?[?!.\s]*$/i.test(prompt)) {
+      await message.reply({ content: "dad, you raised me.", allowedMentions: quietMentions });
+      return;
+    }
+    if (english &&
         /\bmemes?\b/i.test(prompt) && /\b(?:fed|gave|loaded|learned|added|library|eat(?: them)?|2025|2026)\b/i.test(prompt)) {
-      await message.reply({ content: "yeah, I got the meme pack. Six-Seven, Jet2, Hanging Tree edits, and 21 others.", allowedMentions: quietMentions });
+      await message.reply({ content: `yeah, I got the meme pack. ${memeReferenceCount} references, including cncbunni, Six-Seven, and the Hanging Tree edits.`, allowedMentions: quietMentions });
       return;
     }
     if (!preference.plain && (!preference.language || preference.language === "English") && hangingTree.test(prompt)) {
@@ -256,6 +265,8 @@ export async function respondToMention(message: Message) {
     let content = response ? redactConnectionDetails(response) : fallback[Math.floor(Math.random() * fallback.length)];
     if (bathroomTopic.test(content)) content = topicRedirect;
     else if (/```|~~~|(?:^|\n)\s*(?:import\s+|from\s+\w+\s+import|def\s+|class\s+|function\s+|const\s+|#!|\d+\.\s)|(?:^|[\s`<])\/[a-z][a-z0-9_-]*\b/i.test(content)) content = chatOnlyReply;
+    const withoutSignoff = content.replace(/(?:\s*\(?\b(?:just kidding\b|how can i (?:help|assist)\b|what(?:['’]s| is) next\?)|[.!?]\s+got it!$)[\s\S]*$/i, "").trim();
+    if (withoutSignoff) content = withoutSignoff;
     content = content.replace(/@(everyone|here)\b/gi, "@\u200b$1");
     const users: string[] = [];
     const mention = content.match(/<@!?(\d{17,20})>|(?<![\w/])@?(\d{17,20})(?![\w/])|(?<![\w/])@([a-z0-9_][a-z0-9_.]{0,31})/i);

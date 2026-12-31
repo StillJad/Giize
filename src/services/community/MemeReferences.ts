@@ -1,11 +1,13 @@
+import { memePack2026 } from "./MemePack2026.js";
+
 type MemeReference = { match: RegExp; context: string };
 
-export const hangingTree = /^(?:(?:are you[,\s]+)?are you coming to the tree|are you[,\s]+are you)[?!.…\s]*$/i;
+export const hangingTree = /^(?:(?:are you[,\s]+)?are you coming to (?:the|le) tree|are you[,\s]+are you)[?!.…\s]*$/i;
 
 // Original summaries based on Know Your Meme's year/month roundups,
 // YouTube's June 2025 trends report, and BU Today's 2026 meme roundup.
 const references: MemeReference[] = [
-  { match: /\bcoming to the tree\b|\bhanging tree\b|\bthe system was (?:never|not) designed for you to win\b/i, context: "The Hanging Tree is a Hunger Games: Mockingjay reference, revived in dramatic conveyor-belt and phonk edits. Treat the repeated question as a meme cue; riff in your own words." },
+  { match: /\bcoming to (?:the|le) tree\b|\bhanging tree\b|\bthe system was (?:never|not) designed for you to win\b/i, context: "The Hanging Tree is a Hunger Games: Mockingjay reference, revived in dramatic conveyor-belt and phonk edits. Treat the repeated question as a meme cue; riff in your own words." },
   { match: /\b(?:italian brainrot|tralalero tralala|bombardiro crocodilo|ballerina cappuccina|tung tung tung sahur|67 rizzmas)\b/i, context: "Italian Brainrot is a 2025 wave of surreal AI creatures; the wooden drum figure Tung Tung Tung Sahur is a related Indonesian meme often lumped in with it." },
   { match: /^(?:6[ -]?7|six[ -]seven)(?:[.!?\s]+)?$|\b(?:six seven|6-7 kid|scp[ -]?067|67 meme)\b/i, context: "Six-Seven is a deliberately contextless 2025 chant, often paired with a hand gesture and basketball clips. Avoid assigning it a definite meaning." },
   { match: /\bjet2(?:holidays?| holidays?)?\b/i, context: "Jet2 holiday edits pair upbeat travel-ad audio with chaotic holiday mishaps." },
@@ -31,12 +33,18 @@ const references: MemeReference[] = [
   { match: /\b(?:2027 (?:will|is going to) be my year)\b/i, context: "Recurring end-of-year joke where all the previous ‘my year’ predictions are crossed out." },
 ];
 
-export const memeLibraryInfo = "You have a curated library of 24 meme references from 2025 and 2026, including Six-Seven, Jet2, Chicken Jockey, Italian Brainrot, Punch the Monkey, and the Hanging Tree conveyor-belt edit. You have no live meme rankings or stats.";
+const extraReferences: MemeReference[] = memePack2026.map(([aliases, context]) => ({
+  match: new RegExp(`(?<![\\p{L}\\p{N}])(?:${aliases.split("|").map(alias => alias.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|")})(?![\\p{L}\\p{N}])`, "iu"),
+  context,
+}));
+const catalog = [...references, ...extraReferences];
+export const memeReferenceCount = catalog.length;
+export const memeLibraryInfo = `You have a curated library of ${memeReferenceCount} internet references, including 2026 memes and older formats still used in chat. You have no live meme rankings or stats.`;
 
 export function matchingMemes(prompt: string, reference?: string) {
-  const relevant = references.filter(entry => entry.match.test(prompt));
+  const relevant = catalog.filter(entry => entry.match.test(prompt));
   if (!relevant.length && reference && /^(?:what(?:'s| is) that(?: meme)?|where(?:'s| is) that from|what meme is that)[?!.\s]*$/i.test(prompt)) {
-    relevant.push(...references.filter(entry => entry.match.test(reference)));
+    relevant.push(...catalog.filter(entry => entry.match.test(reference)));
   }
   return relevant.slice(0, 3).map(entry => entry.context);
 }

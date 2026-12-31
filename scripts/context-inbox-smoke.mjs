@@ -190,6 +190,16 @@ try {
   assert.match(treeReply.content, /conveyor belt/);
   await respondToMention({...mention, author:{id:"memes-meta"}, content:"<@101> the memes were fed. did you eat them? i gave you major memes from 2025 and 2026",reply:async payload=>{ treeReply=payload; }});
   assert.match(treeReply.content, /got the meme pack/);
+  assert.match(matchingMemes("cncbunni is messaging you")[0], /Discord DM/);
+  assert.match(matchingMemes("Jimothy")[0], /raccoon/);
+  const { memeReferenceCount } = await import("../dist/services/community/MemeReferences.js");
+  assert(memeReferenceCount >= 124);
+  await respondToMention({...mention, author:{id:"tree-variant"}, content:"<@101> are you are you coming to le tree",reply:async payload=>{ treeReply=payload; }});
+  assert.match(treeReply.content, /conveyor belt/);
+  await respondToMention({...mention, author:{id:"street"}, content:"<@101> what street is your home on?",reply:async payload=>{ treeReply=payload; }});
+  assert.equal(treeReply.content, "67th Street.");
+  await respondToMention({...mention, author:{id:"1373667209099870258"}, content:"<@101> genuine idiot bro",reply:async payload=>{ treeReply=payload; }});
+  assert.equal(treeReply.content, "dad, you raised me.");
   console.log("DM initiation, forwarding, staff guard, owner and role context, typing, privacy, and cooldown checks passed.");
 } finally {
   sqlite.close();
