@@ -18,7 +18,8 @@ export function redactConnectionDetails(text: string) {
   let clean = text;
   for (const value of new Set(values)) {
     const escaped = value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-    clean = clean.replace(new RegExp(escaped, "gi"), "[private]");
+    const pattern = /^\d+$/.test(value) ? `(?<![0-9])${escaped}(?![0-9])` : escaped;
+    clean = clean.replace(new RegExp(pattern, "gi"), "[private]");
   }
   return clean.replace(/\b(?:\d{1,3}\.){3}\d{1,3}(?::\d{1,5})?\b/g, "[private]");
 }
@@ -30,7 +31,7 @@ export async function serverContext(message: Message<true>, reference: Message |
   const members = await Promise.all([...new Set([message.author.id, ...mentioned])].slice(0, 5)
     .map(id => guild.members.fetch({ user: id, force: true }).catch(() => null)));
   const memberDetails = members.flatMap(member => member ? [{
-    name: member.displayName, username: member.user.username,
+    id: member.id, name: member.displayName, username: member.user.username,
     roles: member.roles.cache.filter(role => role.id !== guild.id).map(role => role.name).slice(0, 20),
     owner: member.id === guild.ownerId,
   }] : []);
@@ -76,7 +77,7 @@ export async function serverContext(message: Message<true>, reference: Message |
   const guide = rows.filter(row => row.topic.toLowerCase().split(/\W+/).some(word => keywords.has(word))).slice(0, 5);
   return redactConnectionDetails(JSON.stringify({
     server: guild.name,
-    owner: owner ? { displayName: owner.displayName, username: owner.user.username } : null,
+    owner: owner ? { id: owner.id, displayName: owner.displayName, username: owner.user.username } : null,
     memberCount: guild.memberCount,
     members: memberDetails,
     guide,

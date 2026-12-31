@@ -20,7 +20,7 @@ try {
   const notices = [];
   const inbox = [];
   const member = {
-    id: "501", displayName: "Tester", user: { username: "tester" },
+    id: "501", displayName: "Tester", user: { username: "tester", bot: false },
     roles: { cache: new Collection([["staff", { id: "staff", name: "Staff" }]]) },
   };
   const dm = { type: ChannelType.DM, recipientId: "501" };
@@ -73,6 +73,17 @@ try {
   assert.match(replies.at(-1), /try again in \d+s/);
   assert.equal(replies.length, 3);
   assert.equal(providerCalls, 1);
+
+  const pingId = "123456789012345678";
+  globalThis.fetch = async () => Response.json({ choices: [{ message: { content: "Hey " + pingId + "! @everyone" } }] });
+  let ping;
+  await respondToMention({
+    ...mention, author: { id: "503" }, content: "<@101> ping them",
+    reply: async payload => { ping = payload; },
+  });
+  assert.equal(ping.content, "Hey <@" + pingId + ">! @everyone");
+  assert.deepEqual(ping.allowedMentions.users, [pingId]);
+  assert.deepEqual(ping.allowedMentions.parse, []);
   console.log("DM initiation, forwarding, staff guard, owner and role context, typing, privacy, and cooldown checks passed.");
 } finally {
   sqlite.close();
