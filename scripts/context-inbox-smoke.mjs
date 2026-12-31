@@ -22,7 +22,7 @@ try {
   const member = {
     id: "501", displayName: "Tester", user: { username: "tester", bot: false },
     permissions: { has: () => false },
-    roles: { cache: new Collection([["staff", { id: "staff", name: "Staff" }]]) },
+    roles: { cache: new Collection([["regular", { id: "regular", name: "Member" }]]) },
   };
   const dm = { type: ChannelType.DM, recipientId: "501" };
   const staff = { type: ChannelType.GuildText, permissionsFor: () => ({ has: () => false }), send: async payload => inbox.push(payload) };
@@ -53,7 +53,7 @@ try {
   globalThis.fetch = async (_, options) => {
     providerCalls++;
     assert(!options.body.includes("private.example.com"));
-    assert(options.body.includes("Staff"));
+    assert(options.body.includes("Member"));
     assert(options.body.includes("tester"));
     return Response.json({ choices: [{ message: { content: "Here: private.example.com:23456" } }] });
   };
@@ -133,6 +133,17 @@ try {
     member.id = id;
     await respondToMention({...mention, author:{id:"dad-test-" + id}, content:"<@101> ping tester", reply:async payload=>{ roleReply = payload; }});
     assert.deepEqual(roleReply.allowedMentions.users, [id]);
+  }
+  member.id = "1382483518038347959";
+  await respondToMention({...mention, author:{id:"glurpon-test"}, content:"<@101> ping tester", reply:async payload=>{ roleReply = payload; }});
+  assert.deepEqual(roleReply.allowedMentions.users, [member.id]);
+  member.id = pingId;
+  member.permissions.has = () => false;
+  for (const [id, name] of [["1513914523462139974","Moderator"],["1513916326400495838","Staff"],["1557371367241027705","Ticket Staff"],["1571618013302497300","Event Staff"]]) {
+    member.roles.cache.set(id,{id,name});
+    await respondToMention({...mention, author:{id:"team-test-" + id}, content:"<@101> ping tester", reply:async payload=>{ roleReply = payload; }});
+    assert.deepEqual(roleReply.allowedMentions.users, []);
+    member.roles.cache.delete(id);
   }
   console.log("DM initiation, forwarding, staff guard, owner and role context, typing, privacy, and cooldown checks passed.");
 } finally {

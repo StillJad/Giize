@@ -32,6 +32,15 @@ const taskRequest = /\b(?:help me|how (?:do|can|should) i|show me how|walk me th
 const creatorRoleId = () => process.env.CONTENT_CREATOR_ROLE_ID ?? "1529291952548479006";
 const administratorRoleId = () => process.env.ADMINISTRATOR_ROLE_ID ?? "1513914924877746216";
 
+const glurponId = "1382483518038347959";
+const teamRoleIds = new Set([
+  "1513914523462139974", // Moderator
+  config.staffRoleId || "1513916326400495838",
+  config.ticketStaffRoleId,
+  "1571618013302497300", // Event Staff
+]);
+const protectedRoleName = /^(?:administrator|moderator|content[\s_-]*creators?|(?:ticket |event )?staff)$/i;
+
 const fallback = ["WAIT brb", "i gtg my last brain cell clocked out"];
 const instructions = `You are Event Bot, a goofy Discord chatbot.
 
@@ -186,13 +195,15 @@ export async function respondToMention(message: Message) {
       let member = id ? await message.guild.members.fetch({ user: id, force: true }).catch(() => null) : null;
       if (username) {
         const matches = await message.guild.members.search({ query: username, limit: 25 }).catch(() => null);
-        const match = matches?.find(candidate => candidate.user.username.toLowerCase() === username);
+        const exactUsername = matches?.find(candidate => candidate.user.username.toLowerCase() === username);
+        const exactDisplayNames = matches?.filter(candidate => candidate.displayName.toLowerCase() === username);
+        const match = exactUsername ?? (exactDisplayNames?.size === 1 ? exactDisplayNames.first() : undefined);
         member = match ? await message.guild.members.fetch({ user: match.id, force: true }).catch(() => null) : null;
       }
-      const protectedMember = member && !isJadAccount(member.id) && (
+      const protectedMember = member && !isJadAccount(member.id) && member.id !== glurponId && (
         member.id === message.guild.ownerId || member.permissions.has(PermissionFlagsBits.Administrator) ||
         member.roles.cache.has(administratorRoleId()) || member.roles.cache.has(creatorRoleId()) ||
-        member.roles.cache.some(role => /^content[\s_-]*creators?$/i.test(role.name.trim()))
+        member.roles.cache.some(role => teamRoleIds.has(role.id) || protectedRoleName.test(role.name.trim()))
       );
       if (member && !member.user.bot && message.channel.permissionsFor(member)?.has("ViewChannel")) {
         const length = username ? username.length + 1 : mention[0].length;
