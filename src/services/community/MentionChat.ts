@@ -1,3 +1,4 @@
+import { config } from "../../config/config.js";
 import { asksForConnectionDetails, redactConnectionDetails, serverContext } from "./ServerContext.js";
 import { ChannelType, MessageType, PermissionFlagsBits, type Message } from "discord.js";
 
@@ -12,7 +13,7 @@ async function logChat(message: Message<true>, key: string, text: string) {
   }
   if (recentLogs.has(key)) return;
   recentLogs.set(key, now + 30_000);
-  const channel = message.guild.channels.cache.get(process.env.STAFF_CHAT_CHANNEL_ID ?? "1513905025678704671");
+  const channel = message.guild.channels.cache.get(config.auditLogsChannelId);
   if (channel?.type !== ChannelType.GuildText || channel.permissionsFor(message.guild.roles.everyone)?.has(PermissionFlagsBits.ViewChannel) !== false) return;
   await channel.send({ content: text, allowedMentions: quietMentions }).catch(() => {});
 }
