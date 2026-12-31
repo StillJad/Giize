@@ -21,6 +21,7 @@ try {
   const inbox = [];
   const member = {
     id: "501", displayName: "Tester", user: { username: "tester", bot: false },
+    permissions: { has: () => false },
     roles: { cache: new Collection([["staff", { id: "staff", name: "Staff" }]]) },
   };
   const dm = { type: ChannelType.DM, recipientId: "501" };
@@ -112,17 +113,22 @@ try {
   assert.equal(context.requester.id,"501");
   assert.deepEqual(context.replyChain.map(turn=>turn.speaker),["another member","Event Bot"]);
   assert.equal(context.replyChain[1].repliesTo,"prior");
-  client.application = { commands: { fetch: async () => new Collection([["status", {
-    id: "123456789012345678", name: "myapplication", defaultMemberPermissions: null,
-  }]]) } };
-  await respondToMention({...mention, author:{id:"507"}, content:"<@101> check my application status", reply:async payload=>{ roleReply = payload; }});
-  assert.match(roleReply.content, /<\/myapplication:123456789012345678> privately shows/);
-  await respondToMention({...mention, author:{id:"508"}, content:"<@101> can you book me a seat?", reply:async payload=>{ roleReply = payload; }});
-  assert.match(roleReply.content, /can’t book reservations/);
-  assert(!roleReply.content.includes("/myapplication"));
-  globalThis.fetch = async () => Response.json({ choices: [{ message: { content: "Try /requestseat!" } }] });
-  await respondToMention({...mention, author:{id:"509"}, content:"<@101> can you help me?", reply:async payload=>{ roleReply = payload; }});
-  assert.match(roleReply.content, /can’t verify a command/);
+  globalThis.fetch = async () => { throw new Error("Task requests must not call Groq"); };
+  await respondToMention({...mention, author:{id:"507"}, content:"<@101> make a quick snake game in python", reply:async payload=>{ roleReply = payload; }});
+  assert.match(roleReply.content, /here to yap/);
+  globalThis.fetch = async () => Response.json({ choices: [{ message: { content: "```python\nimport curses" } }] });
+  await respondToMention({...mention, author:{id:"508"}, content:"<@101> hi bot", reply:async payload=>{ roleReply = payload; }});
+  assert.match(roleReply.content, /here to yap/);
+  globalThis.fetch = async () => Response.json({ choices: [{ message: { content: "Hey @tester." } }] });
+  member.id = pingId;
+  member.roles.cache.set("1529291952548479006", { id:"1529291952548479006", name:"Content Creator" });
+  await respondToMention({...mention, author:{id:"509"}, content:"<@101> ping tester", reply:async payload=>{ roleReply = payload; }});
+  assert.deepEqual(roleReply.allowedMentions.users, []);
+  assert.equal(roleReply.content, "Hey tester.");
+  member.roles.cache.delete("1529291952548479006");
+  member.permissions.has = () => true;
+  await respondToMention({...mention, author:{id:"510"}, content:"<@101> ping tester", reply:async payload=>{ roleReply = payload; }});
+  assert.deepEqual(roleReply.allowedMentions.users, []);
   console.log("DM initiation, forwarding, staff guard, owner and role context, typing, privacy, and cooldown checks passed.");
 } finally {
   sqlite.close();
