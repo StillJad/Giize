@@ -68,17 +68,16 @@ export async function serverContext(message: Message<true>, reference: Message |
     reactions: item.reactions.cache.map(reaction => ({ emoji: reaction.emoji.name, count: reaction.count })).slice(0, 5),
   });
   const selected: Message[] = [];
-  if (canReadHistory) {
-    const searchOlder = /\b(?:earlier|previously|yesterday|last week|what did i miss|search this chat)\b/i.test(prompt);
+  const searchOlder = /\b(?:earlier|previously|yesterday|last week|what did i miss|search this chat)\b/i.test(prompt);
+  if (canReadHistory && !replyChain.length && searchOlder) {
     let before = message.id;
-    for (let page = 0; page < (searchOlder ? 4 : 1); page++) {
+    for (let page = 0; page < 4; page++) {
       const batch = await channel.messages.fetch({ limit: 25, before }).catch(() => null);
       if (!batch?.size) break;
       selected.push(...batch.values());
       before = batch.last()!.id;
     }
     selected.reverse();
-
   }
 
   const reactions = canReadHistory && reference && /\breact(?:ed|ions?)?\b/i.test(prompt)
