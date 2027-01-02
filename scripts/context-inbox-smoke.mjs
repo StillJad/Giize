@@ -164,6 +164,20 @@ try {
   await respondToMention({...controls, content:"<@101> resume"});
   assert.equal(controlReplies.length,4);
 
+  let freshReply;
+  const shutdown = {...reference, cleanContent:"I’m still here, Dad. 🌟"};
+  const afterShutdown = {...mention, reference:{channelId:"chat"}, fetchReference:async()=>shutdown,
+    reply:async payload=>{ freshReply=payload.content; }};
+  globalThis.fetch = async (_, options) => {
+    assert(!options.body.includes("I’m still here"));
+    return Response.json({ choices: [{ message: { content: "My pick is pizza." } }] });
+  };
+  await respondToMention({...afterShutdown,author:{id:"fresh-food"},content:"<@101> what’s the best food?"});
+  assert.equal(freshReply,"My pick is pizza.");
+  await respondToMention({...afterShutdown,author:{id:"fresh-testing"},content:"<@101> testing"});
+  assert.equal(freshReply,"yep, I got that.");
+  await respondToMention({...afterShutdown,author:{id:"real-hours"},content:"<@101> when fo the pyramids close?"});
+  assert.match(freshReply,/don’t have verified hours/);
   const audit = [];
   guild.channels.cache.set("audit",{ type:ChannelType.GuildText, permissionsFor:()=>({has:()=>false}), send:async payload=>audit.push(payload.content) });
   const now = Date.now;
