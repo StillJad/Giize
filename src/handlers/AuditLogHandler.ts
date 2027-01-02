@@ -26,13 +26,13 @@ function isGuild(value: Guild | InviteGuild | null): value is Guild {
   return Boolean(value && "channels" in value && "members" in value);
 }
 
-async function moderator(guild: Guild, action: AuditAction, targetId?: string) {
+async function moderator(guild: Guild, action: AuditAction, targetId?: string, matches=(entry:GuildAuditLogsEntry)=>true) {
   try {
     const logs = await guild.fetchAuditLogs({ type: action, limit: 5 });
     const entry = logs.entries.find((log: GuildAuditLogsEntry) => {
       const isRecent = Date.now() - log.createdTimestamp < 15_000;
       const matchesTarget = !targetId || log.targetId === targetId;
-      return isRecent && matchesTarget;
+      return isRecent && matchesTarget && matches(log);
     });
     return entry?.executorId ?? null;
   } catch (error) {
@@ -54,7 +54,7 @@ client.on(Events.MessageDelete, async (message: Message | PartialMessage) => {
   if (!message.guild || message.author?.bot) return;
   if (autoModTracker.wasAutoModDelete(message.id)) return;
 
-  const modId = await moderator(message.guild, AuditLogEvent.MessageDelete, message.author?.id);
+  const modId = message.author ? await moderator(message.guild, AuditLogEvent.MessageDelete, message.author.id, e=>e.extra != null && "channel" in e.extra && e.extra.channel?.id===message.channelId) : null;
   await auditLogService.send(message.guild, "Message Deleted", [
     { name: "Author", value: message.author ? `${message.author} (${message.author.id})` : "Unknown", inline: true },
     { name: "Channel", value: channelName(message.channel as GuildTextBasedChannel), inline: true },
@@ -109,7 +109,7 @@ client.on(Events.GuildBanRemove, async ban => {
 
 client.on(Events.GuildMemberUpdate, async (oldMember, newMember) => {
   if (oldMember.nickname !== newMember.nickname) {
-    const modId = await moderator(newMember.guild, AuditLogEvent.MemberUpdate, newMember.id);
+    const modId = await moderator(newMember.guild, AuditLogEvent.MemberUpdate, newMember.id, e=>e.changes?.some(c=>c.key==="nick" && (c.new??null)===newMember.nickname) ?? false);
     await auditLogService.send(newMember.guild, "Nickname Changed", [
       { name: "Member", value: memberName(newMember), inline: true },
       { name: "Moderator", value: auditLogService.formatModerator(modId), inline: true },
@@ -119,7 +119,7 @@ client.on(Events.GuildMemberUpdate, async (oldMember, newMember) => {
   }
 
   if (oldMember.communicationDisabledUntilTimestamp !== newMember.communicationDisabledUntilTimestamp) {
-    const modId = await moderator(newMember.guild, AuditLogEvent.MemberUpdate, newMember.id);
+    const modId = await moderator(newMember.guild, AuditLogEvent.MemberUpdate, newMember.id, e=>e.changes?.some(c=>c.key==="communication_disabled_until" && (c.new?Date.parse(String(c.new)):null)===newMember.communicationDisabledUntilTimestamp) ?? false);
     await auditLogService.send(newMember.guild, "Timeout Updated", [
       { name: "Member", value: memberName(newMember), inline: true },
       { name: "Moderator", value: auditLogService.formatModerator(modId), inline: true },

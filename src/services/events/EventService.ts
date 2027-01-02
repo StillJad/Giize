@@ -294,6 +294,7 @@ export class EventService {
 
     await this.removeTrackedGoingRoles(interaction.guild, event.id);
     sqlite.prepare("UPDATE events SET status = 'ended' WHERE id = ?").run(event.id);
+    await this.cleanupEndedApplications(interaction.guild, event.id);
     const updated = this.getById(event.id);
     if (updated) {
       await this.updateEventMessage(interaction.client, updated);
@@ -391,6 +392,7 @@ export class EventService {
 
     const participants = this.getParticipants(event.id);
 
+    if (shouldExport && !interaction.memberPermissions?.has(PermissionFlagsBits.Administrator)) {await safeEdit(interaction,{content:"Administrator permission is required to export rosters."});return;}
     if (shouldExport) {
       const exportFile = await this.createParticipantExportFile(event, participants);
 
@@ -417,7 +419,12 @@ export class EventService {
     return this.getById(eventId);
   }
 
+  hasSpace(event: EventRecord, userId:string) {
+    return !event.maxPlayers || Boolean(sqlite.prepare("SELECT 1 FROM event_participants WHERE event_id=? AND user_id=? AND status='going'").get(event.id,userId)) || this.getCounts(event.id).going < event.maxPlayers;
+  }
+
   async acceptApplicant(guild: Guild, client: Client, event: EventRecord, userId: string) {
+    if (!this.hasSpace(event,userId)) throw new Error("This event is full.");
     sqlite.prepare(`
       INSERT INTO event_participants (event_id, user_id, status)
       VALUES (?, ?, 'going')
@@ -426,6 +433,23 @@ export class EventService {
 
     await this.assignGoingRole(guild, event, userId);
     await this.updateEventMessage(client, event);
+  }
+
+  async removeApplicant(guild: Guild, client: Client, event: EventRecord, userId: string) {
+    sqlite.prepare("DELETE FROM event_participants WHERE event_id = ? AND user_id = ?").run(event.id, userId);
+    const assignments = sqlite.prepare("SELECT role_id FROM event_role_assignments WHERE event_id = ? AND user_id = ?").all(event.id, userId) as { role_id: string }[];
+    const member = await guild.members.fetch(userId).catch(() => null);
+    for (const assignment of assignments) {
+      const other = sqlite.prepare("SELECT 1 FROM event_role_assignments WHERE user_id = ? AND role_id = ? AND event_id != ?").get(userId, assignment.role_id, event.id);
+      if (!other) await member?.roles.remove(assignment.role_id, "Event application decision changed.").catch(error => logger.warn("Failed to remove Going role.", error));
+    }
+    sqlite.prepare("DELETE FROM event_role_assignments WHERE event_id = ? AND user_id = ?").run(event.id, userId);
+    await this.updateEventMessage(client, event);
+  }
+
+  private async cleanupEndedApplications(guild: Guild, eventId: number) {
+    const applications = sqlite.prepare("SELECT id, application_channel_id FROM event_applications WHERE event_id = ?").all(eventId) as ApplicationCleanupRow[];
+    await this.deleteApplicationChannels(guild, applications);
   }
 
   async deleteByNumber(guild: Guild, client: Client, eventNumber: number) {
@@ -438,10 +462,15 @@ export class EventService {
   async endByNumber(guild: Guild, client: Client, eventNumber: number, endedById: string) {
     const event = this.getByNumber(guild.id, eventNumber);
     if (!event) return false;
-    if (event.status === "ended") return false;
+    if (event.status === "ended") {
+      await this.removeTrackedGoingRoles(guild,event.id);
+      await this.cleanupEndedApplications(guild,event.id);
+      return true;
+    }
 
     await this.removeTrackedGoingRoles(guild, event.id);
     sqlite.prepare("UPDATE events SET status = 'ended' WHERE id = ?").run(event.id);
+    await this.cleanupEndedApplications(guild, event.id);
     const updated = this.getById(event.id);
 
     if (updated) {
@@ -453,7 +482,7 @@ export class EventService {
   }
 
   getDueReminders(now: number) {
-    const reminderWindow = 60_000;
+    const reminderWindow = 5 * 60_000;
     const windows = [
       { key: "24h", label: "24 hours", offset: 86_400_000 },
       { key: "1h", label: "1 hour", offset: 3_600_000 },
@@ -577,10 +606,11 @@ export class EventService {
           throw error;
         });
 
-        if (!channel || channel.type !== ChannelType.GuildText) continue;
-        await channel.delete(`Parent event deleted; application ${application.id} cleaned up.`);
+        if (channel?.type === ChannelType.GuildText) await channel.delete(`Parent event deleted; application ${application.id} cleaned up.`);
+        sqlite.prepare("UPDATE event_applications SET application_channel_id=NULL WHERE id=?").run(application.id);
       } catch (error) {
-        logger.warn(`Failed to delete application channel for application ${application.id}. Continuing event cleanup.`, error);
+        logger.warn(`Failed to delete application channel for application ${application.id}. Retry event cleanup.`, error);
+        throw error;
       }
     }
   }
@@ -617,6 +647,8 @@ export class EventService {
 
       const member = await guild.members.fetch({ user: userId, force: true });
       if (member.roles.cache.has(role.id)) {
+        if (sqlite.prepare("SELECT 1 FROM event_role_assignments WHERE user_id=? AND role_id=?").get(userId, role.id))
+          sqlite.prepare("INSERT OR IGNORE INTO event_role_assignments(event_id,user_id,role_id) VALUES(?,?,?)").run(event.id,userId,role.id);
         logger.info(`Event Going role already existed on member; assignment row not created. ${JSON.stringify(diagnostics)}`);
         return;
       }
@@ -643,16 +675,14 @@ export class EventService {
     `).all(eventId) as EventRoleAssignmentRow[];
 
     for (const assignment of assignments) {
-      try {
-        const member = await guild.members.fetch(assignment.user_id).catch(() => null);
-        if (!member?.roles.cache.has(assignment.role_id)) continue;
-        await member.roles.remove(assignment.role_id, `Event ${eventId} ended or was deleted.`);
-      } catch (error) {
-        logger.warn(`Failed to remove tracked event role for event ${eventId} user ${assignment.user_id}. Continuing cleanup.`, error);
+      const shared = sqlite.prepare("SELECT 1 FROM event_role_assignments WHERE event_id!=? AND user_id=? AND role_id=?").get(eventId,assignment.user_id,assignment.role_id);
+      if (!shared) {
+        const member = await guild.members.fetch(assignment.user_id).catch(error=>{if(error.code===10007)return null;throw error;});
+        if(member?.roles.cache.has(assignment.role_id)) await member.roles.remove(assignment.role_id,"Event ended");
       }
+      sqlite.prepare("DELETE FROM event_role_assignments WHERE event_id=? AND user_id=? AND role_id=?").run(eventId,assignment.user_id,assignment.role_id);
     }
 
-    sqlite.prepare("DELETE FROM event_role_assignments WHERE event_id = ?").run(eventId);
   }
 
   private isUnknownChannelError(error: unknown) {
@@ -766,6 +796,7 @@ export class EventService {
   }
 
   private participantMinecraftName(row: ParticipantNameRow) {
+    if (row.minecraft_username) return row.minecraft_username;
     if (row.java_username) return row.java_username;
     if (row.bedrock_username) return this.normalizeBedrockDisplay(row.bedrock_username);
     if (row.minecraft_username?.startsWith(".")) return this.normalizeBedrockDisplay(row.minecraft_username);
@@ -930,7 +961,7 @@ export class EventService {
       maxPlayers: row.max_players,
       pingRole: row.ping_role,
       goingRole: row.going_role,
-      verifyRequired: Boolean(row.verify_required),
+      verifyRequired: false,
       googleFormsEnabled: Boolean(row.google_forms_enabled),
       googleFormUrl: row.google_form_url,
       status: row.status,
